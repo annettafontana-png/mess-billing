@@ -1,0 +1,29 @@
+'use client';
+import {useEffect,useState} from 'react';
+import './billing.css';
+const API=process.env.NEXT_PUBLIC_API_URL??'http://localhost:4000/api';
+type Preview={period:{year:number;month:number};studentsWithMeals:number;mealEntries:number;baseTotal:number;addOnTotal:number;grandTotal:number;alreadyGenerated:number;students:Array<{student:{id:string;name:string;rollNumber:string|null;roomNumber:string|null};mealCount:number;baseAmount:number;addOnAmount:number;totalAmount:number;existingBill:{status:string;totalAmount:number}|null}>};
+type Bill={id:string;student:{name:string;rollNumber:string|null;roomNumber:string|null};totalAmount:string|number;status:string;_count:{lines:number}};
+const monthName=(m:number)=>new Date(2000,m-1,1).toLocaleString('en-IN',{month:'long'});
+const money=(v:number|string)=>'₹'+Number(v).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});
+export default function BillingPage(){
+ const now=new Date();const [token,setToken]=useState(''),[year,setYear]=useState(now.getFullYear()),[month,setMonth]=useState(now.getMonth()+1),[preview,setPreview]=useState<Preview|null>(null),[bills,setBills]=useState<Bill[]>([]),[busy,setBusy]=useState(false),[error,setError]=useState(''),[message,setMessage]=useState('');
+ useEffect(()=>{setToken(localStorage.getItem('messflow_access_token')||'');},[]);
+ async function request(path:string,init:RequestInit={}){const r=await fetch(API+path,{...init,headers:{'Content-Type':'application/json',Authorization:'Bearer '+token,...init.headers}});const d=await r.json();if(!r.ok)throw new Error(d.message||'Billing request failed');return d;}
+ async function refresh(){const p=await request('/billing/preview?year='+year+'&month='+month);setPreview(p);setBills(await request('/billing?year='+year+'&month='+month));}
+ async function run(fn:()=>Promise<void>){setBusy(true);setError('');setMessage('');try{await fn();}catch(e){setError(e instanceof Error?e.message:'Request failed');}finally{setBusy(false);}}
+ useEffect(()=>{if(token)run(refresh);},[token,year,month]);
+ const generate=()=>run(async()=>{const d=await request('/billing/generate',{method:'POST',body:JSON.stringify({year,month})});setMessage('Generated '+d.created+' draft bill(s); '+d.skippedExisting+' already existed.');await refresh();});
+ const issue=(id:string)=>run(async()=>{await request('/billing/'+id+'/issue',{method:'POST'});setMessage('Bill issued.');await refresh();});
+ return <main className="billing-shell"><header className="billing-header"><a href="/">← MessFlow</a><nav><a href="/attendance">Attendance</a><a href="/students">Students</a><a href="/pricing">Pricing</a><span>Billing</span></nav></header>
+ <section className="billing-main"><p className="eyebrow">CONTRACTOR WORKSPACE</p><h1>Monthly billing</h1><p className="muted">Review meal charges and extras using the price snapshots stored on each attendance record. Generate drafts first, then issue after review.</p>
+ {!token&&<p className="billing-notice">Sign in as the mess manager to manage bills. <a href="/login">Sign in</a></p>}
+ <section className="billing-card"><div className="period-controls"><label>Billing month<select value={month} onChange={e=>setMonth(Number(e.target.value))}>{Array.from({length:12},(_,i)=>i+1).map(m=><option value={m} key={m}>{monthName(m)}</option>)}</select></label><label>Year<input type="number" min="2020" max="2100" value={year} onChange={e=>setYear(Number(e.target.value))}/></label></div>
+ {preview&&<><div className="billing-metrics">{[['Students',preview.studentsWithMeals],['Meal records',preview.mealEntries],['Meal charges',money(preview.baseTotal)],['Add-ons',money(preview.addOnTotal)],['Month total',money(preview.grandTotal)]].map(([label,value])=><div key={String(label)}><small>{label}</small><b>{value}</b></div>)}</div>
+ <div className="billing-actions"><span>{preview.alreadyGenerated} bill(s) already generated</span><button disabled={busy||!preview.studentsWithMeals} onClick={generate}>{busy?'Working…':'Generate draft bills'}</button></div>
+ <h2>Student-wise preview</h2><div className="billing-table-wrap"><table><thead><tr><th>Student</th><th>Meals</th><th>Meal charges</th><th>Add-ons</th><th>Total</th><th>Bill status</th></tr></thead><tbody>{preview.students.map(r=><tr key={r.student.id}><td><b>{r.student.name}</b><small>{[r.student.rollNumber,r.student.roomNumber?'Room '+r.student.roomNumber:null].filter(Boolean).join(' · ')}</small></td><td>{r.mealCount}</td><td>{money(r.baseAmount)}</td><td>{money(r.addOnAmount)}</td><td><b>{money(r.totalAmount)}</b></td><td>{r.existingBill?.status||'Not generated'}</td></tr>)}{!preview.students.length&&<tr><td colSpan={6}>No confirmed meals for this month.</td></tr>}</tbody></table></div></>}
+ </section>
+ <section className="billing-card"><h2>Generated bills · {monthName(month)} {year}</h2>{bills.length?<div className="bill-list">{bills.map(b=><article key={b.id}><div><b>{b.student.name}</b><small>{[b.student.rollNumber,b.student.roomNumber?'Room '+b.student.roomNumber:null].filter(Boolean).join(' · ')} · {b._count.lines} line items</small></div><div className="bill-amount">{money(b.totalAmount)}<span className={'bill-status '+b.status.toLowerCase()}>{b.status.replace('_',' ')}</span></div>{b.status==='DRAFT'&&<button disabled={busy} onClick={()=>issue(b.id)}>Issue bill</button>}</article>)}</div>:<p className="muted">No bills generated for this month yet.</p>}</section>
+ {message&&<p className="billing-success" role="status">{message}</p>}{error&&<p className="billing-error" role="alert">{error}</p>}
+ <p className="billing-footnote">Only confirmed meals are included; disputed and voided meals are excluded. Existing bills are not duplicated if generation is repeated. Payment tracking and student bill access are separate upcoming work.</p></section></main>;
+}

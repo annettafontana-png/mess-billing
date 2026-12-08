@@ -4,10 +4,7 @@ import { AuthModule } from './auth/auth.module';
 import { MealsModule } from './meals/meals.module';
 import { StudentsModule } from './students/students.module';
 import { PricingModule } from './pricing/pricing.module';
+import { BillingModule } from './billing/billing.module';
 import { PrismaService } from './prisma.service';
-
-@Module({
-  imports: [ConfigModule.forRoot({ isGlobal: true }), AuthModule, MealsModule, StudentsModule, PricingModule],
-  providers: [PrismaService],
-})
+@Module({imports:[ConfigModule.forRoot({isGlobal:true}),AuthModule,MealsModule,StudentsModule,PricingModule,BillingModule],providers:[PrismaService]})
 export class AppModule {}
