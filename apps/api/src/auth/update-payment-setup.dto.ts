@@ -1,5 +1,5 @@
 import { CollectionMethod } from '@prisma/client';
-import { IsEmail, IsEnum, IsOptional, IsString, IsUrl, MaxLength } from 'class-validator';
+import { IsEnum, IsOptional, IsString, IsUrl, MaxLength } from 'class-validator';
 
 export class UpdatePaymentSetupDto {
   @IsEnum(CollectionMethod) collectionMethod!: CollectionMethod;
