@@ -1,4 +1,4 @@
-import { ConflictException, Injectable, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import { compare, hash } from 'bcryptjs';
@@ -13,6 +13,8 @@ export class AuthService {
  async registerMess(dto: RegisterMessDto) {
   const email = dto.email.trim().toLowerCase();
   const slug = dto.messSlug.trim().toLowerCase();
+  if (dto.collectionMethod === CollectionMethod.UPI_QR && !dto.upiId?.trim() && !dto.qrImageUrl?.trim()) throw new BadRequestException('Provide a UPI ID or hosted QR image URL');
+  if (dto.collectionMethod === CollectionMethod.SBI_COLLECT && !dto.institutionName?.trim() && !dto.paymentInstructions?.trim()) throw new BadRequestException('Provide the educational institution name or SBI Collect instructions');
   const passwordHash = await hash(dto.password, 12);
   try {
    const mess = await this.prisma.mess.create({
@@ -35,6 +37,25 @@ export class AuthService {
    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') throw new ConflictException('This mess URL or owner email is already registered');
    throw error;
   }
+ }
+
+
+ async updatePaymentSetup(dto: RegisterMessDto, actor: { messId: string | null; role: string }) {
+  if (!actor.messId || actor.role !== 'MESS_MANAGER') throw new ForbiddenException('Only the mess manager can update payment collection settings');
+  if (dto.collectionMethod === CollectionMethod.UPI_QR && !dto.upiId?.trim() && !dto.qrImageUrl?.trim()) throw new BadRequestException('Provide a UPI ID or hosted QR image URL');
+  if (dto.collectionMethod === CollectionMethod.SBI_COLLECT && !dto.institutionName?.trim() && !dto.paymentInstructions?.trim()) throw new BadRequestException('Provide the educational institution name or SBI Collect instructions');
+  const existing = await this.prisma.messPaymentSetup.findUnique({ where: { messId: actor.messId } });
+  if (!existing) throw new NotFoundException('Payment collection setup not found');
+  return this.prisma.messPaymentSetup.update({
+   where: { messId: actor.messId },
+   data: {
+    method: dto.collectionMethod,
+    upiId: dto.upiId?.trim() || null,
+    qrImageUrl: dto.qrImageUrl?.trim() || null,
+    institutionName: dto.institutionName?.trim() || null,
+    instructions: dto.paymentInstructions?.trim() || null,
+   },
+  });
  }
 
  async getPublicPaymentMethod(messSlug: string) {
