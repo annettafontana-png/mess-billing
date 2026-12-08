@@ -16,8 +16,8 @@ export class DisputesService {
     if (!meal) throw new NotFoundException('Meal entry not found');
     if (meal.status !== MealStatus.CONFIRMED) throw new BadRequestException('Only confirmed meal entries can be disputed');
     const expiresAt = new Date(meal.serviceDate);
-    expiresAt.setUTCDate(expiresAt.getUTCDate() + 7);
-    if (Date.now() > expiresAt.getTime() + 24 * 60 * 60 * 1000) throw new BadRequestException('The 7-day dispute window for this meal has closed');
+    expiresAt.setUTCDate(expiresAt.getUTCDate() + 8);
+    if (Date.now() >= expiresAt.getTime()) throw new BadRequestException('The 7-day dispute window for this meal has closed');
 
     return this.prisma.$transaction(async tx => {
       const dispute = await tx.mealDispute.create({
