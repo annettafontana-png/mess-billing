@@ -41,6 +41,7 @@ Set DATABASE_URL and JWT_SECRET privately in your environment. Never commit secr
 
 - `POST /api/auth/register-mess` creates the mess, its manager account and its payment collection setup in one database operation.
 - `GET /api/auth/payment-method/:messSlug` returns the public payment instructions for a mess.
+- `PUT /api/auth/payment-method` lets the authenticated mess manager change the method and instructions.
 - Supported setup choices: `UPI_QR`, `SBI_COLLECT`, `OTHER_MANUAL`, and `GATEWAY_LATER`.
 - UPI setup can store a UPI ID, QR image URL and instructions. QR file upload/storage is a follow-up; the current signup accepts a hosted image URL.
 - SBI Collect setup stores the educational institution name and the instructions students should follow in the SBI Collect portal. MessFlow does not log into SBI Collect or claim automatic payment verification.
