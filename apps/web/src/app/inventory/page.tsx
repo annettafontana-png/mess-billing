@@ -93,7 +93,6 @@ export default function InventoryPage() {
       await request('/inventory/' + item.id + '/movements', { method: 'POST', body: JSON.stringify({
         type: 'ADJUSTMENT',
         quantity: Number(movementQty[item.id]),
-        note: movementNote[item.id] || undefined,
       }) });
       setMovementQty(values => ({ ...values, [item.id]: '' }));
       setMessage('Stock movement recorded.');
