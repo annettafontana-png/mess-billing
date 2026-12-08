@@ -1,5 +1,5 @@
 import { CollectionMethod } from '@prisma/client';
-import { IsEmail, IsEnum, IsOptional, IsString, Matches, MaxLength, MinLength } from 'class-validator';
+import { IsEmail, IsEnum, IsOptional, IsString, IsUrl, Matches, MaxLength, MinLength } from 'class-validator';
 
 export class RegisterMessDto {
   @IsString() @MinLength(2) @MaxLength(100) messName!: string;
@@ -10,7 +10,7 @@ export class RegisterMessDto {
   @IsString() @MinLength(10) @MaxLength(100) password!: string;
   @IsEnum(CollectionMethod) collectionMethod!: CollectionMethod;
   @IsOptional() @IsString() @MaxLength(120) upiId?: string;
-  @IsOptional() @IsString() @MaxLength(1000) qrImageUrl?: string;
+  @IsOptional() @IsUrl({ require_protocol: true }) @MaxLength(1000) qrImageUrl?: string;
   @IsOptional() @IsString() @MaxLength(150) institutionName?: string;
   @IsOptional() @IsString() @MaxLength(2000) paymentInstructions?: string;
 }
