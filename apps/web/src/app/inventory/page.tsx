@@ -69,6 +69,27 @@ export default function InventoryPage() {
     });
   }
 
+  function editItem(item: StockItem) {
+    const nextName = window.prompt('Stock item name', item.name);
+    if (nextName === null) return;
+    const nextUnit = window.prompt('Unit (kg, litre, pieces...)', item.unit);
+    if (nextUnit === null) return;
+    const nextMinimum = window.prompt('Low-stock threshold', String(Number(item.minimumQuantity)));
+    if (nextMinimum === null) return;
+    const parsedMinimum = Number(nextMinimum);
+    if (!nextName.trim() || !nextUnit.trim() || !Number.isFinite(parsedMinimum) || parsedMinimum < 0) {
+      setError('Enter a valid name, unit and non-negative threshold.');
+      return;
+    }
+    return run(async () => {
+      await request('/inventory/' + item.id, { method: 'PATCH', body: JSON.stringify({
+        name: nextName.trim(), unit: nextUnit.trim(), minimumQuantity: parsedMinimum,
+      }) });
+      setMessage('Stock item details updated.');
+      await load();
+    });
+  }
+
   function recordMovement(item: StockItem) {
     return run(async () => {
       await request('/inventory/' + item.id + '/movements', { method: 'POST', body: JSON.stringify({
@@ -115,6 +136,7 @@ export default function InventoryPage() {
           </div>
           <p style={{ fontSize: 24, fontWeight: 700, margin: '10px 0 2px' }}>{Number(item.quantity).toLocaleString('en-IN')} <small style={{ fontSize: 13 }}>{item.unit}</small></p>
           <small>Minimum level: {Number(item.minimumQuantity).toLocaleString('en-IN')} {item.unit}</small>
+          {role === 'MESS_MANAGER' && <div><button disabled={busy} onClick={() => editItem(item)} style={{ ...button, marginTop: 8 }}>Edit item details</button></div>}
           <div style={{ borderTop: '1px solid #eee', marginTop: 12, paddingTop: 12 }}>
             <label>Movement
               <select value={movementType[item.id] || 'PURCHASE'} onChange={e => setMovementType(v => ({ ...v, [item.id]: e.target.value as Movement['type'] }))} style={field}>
