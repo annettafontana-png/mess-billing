@@ -38,17 +38,25 @@ export class InventoryService {
     const messId = this.manager(actor);
     if (dto.quantity < 0 || dto.minimumQuantity < 0) throw new BadRequestException('Stock and minimum quantity cannot be negative');
     try {
-      const item = await this.prisma.stockItem.create({
-        data: {
-          messId, name: dto.name.trim(), unit: dto.unit.trim(),
-          quantity: new Prisma.Decimal(dto.quantity),
-          minimumQuantity: new Prisma.Decimal(dto.minimumQuantity),
-        },
+      if (!dto.name.trim() || !dto.unit.trim()) throw new BadRequestException('Item name and unit are required');
+      return await this.prisma.$transaction(async tx => {
+        const item = await tx.stockItem.create({
+          data: {
+            messId, name: dto.name.trim(), unit: dto.unit.trim(),
+            quantity: new Prisma.Decimal(dto.quantity),
+            minimumQuantity: new Prisma.Decimal(dto.minimumQuantity),
+          },
+        });
+        if (dto.quantity > 0) {
+          await tx.stockMovement.create({
+            data: { stockItemId: item.id, type: StockMovementType.PURCHASE, quantity: new Prisma.Decimal(dto.quantity), note: 'Opening stock' },
+          });
+        }
+        await tx.auditLog.create({
+          data: { messId, actorId: actor.userId, action: 'STOCK_ITEM_CREATED', entityType: 'StockItem', entityId: item.id },
+        });
+        return item;
       });
-      await this.prisma.auditLog.create({
-        data: { messId, actorId: actor.userId, action: 'STOCK_ITEM_CREATED', entityType: 'StockItem', entityId: item.id },
-      });
-      return item;
     } catch (error: any) {
       if (error?.code === 'P2002') throw new ConflictException('A stock item with this name already exists in this mess');
       throw error;
@@ -58,6 +66,8 @@ export class InventoryService {
   async update(actor: AuthUser, id: string, dto: UpdateStockItemDto) {
     const messId = this.manager(actor);
     if (dto.minimumQuantity !== undefined && dto.minimumQuantity < 0) throw new BadRequestException('Minimum quantity cannot be negative');
+    if (dto.name !== undefined && !dto.name.trim()) throw new BadRequestException('Item name cannot be empty');
+    if (dto.unit !== undefined && !dto.unit.trim()) throw new BadRequestException('Unit cannot be empty');
     const existing = await this.prisma.stockItem.findFirst({ where: { id, messId } });
     if (!existing) throw new NotFoundException('Stock item not found');
     try {
