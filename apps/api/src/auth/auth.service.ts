@@ -71,7 +71,7 @@ export class AuthService {
  async login(dto: LoginDto) {
   const mess = await this.prisma.mess.findFirst({ where: { slug: dto.messSlug, isActive: true }, select: { id: true } });
   if (!mess) throw new UnauthorizedException('Invalid login details');
-  const user = await this.prisma.user.findFirst({ where: { messId: mess.id, email: dto.email.toLowerCase(), isActive: true } });
+  const user = await this.prisma.user.findFirst({ where: { messId: mess.id, isActive: true, OR: [{ email: dto.identifier.trim().toLowerCase() }, { rollNumber: dto.identifier.trim() }] } });
   if (!user?.passwordHash || !(await compare(dto.password, user.passwordHash))) throw new UnauthorizedException('Invalid login details');
   const accessToken = await this.jwt.signAsync({ userId: user.id, messId: user.messId, role: user.role });
   return { accessToken, tokenType: 'Bearer', expiresIn: this.config.get<string>('JWT_EXPIRES_IN', '12h'), user: { id: user.id, name: user.name, role: user.role, messId: user.messId } };
