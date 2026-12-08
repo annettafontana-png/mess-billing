@@ -127,7 +127,7 @@ export default function StudentsPage() {
   }
 
   return <main className="roster-shell">
-    <header className="roster-header"><a href="/">← MessFlow</a><span>Contractor workspace / Students</span></header>
+    <header className="roster-header"><a href="/">← MessFlow</a><span><a href="/student-access">Student login access</a> · Contractor workspace / Students</span></header>
     <section className="roster-main">
       <div><p className="eyebrow">STUDENT MANAGEMENT</p><h1>Student roster</h1><p className="muted">Upload a roster, extract student details, review every field and import only after approval.</p></div>
       <label className="token-label">Manager / staff access token<input value={token} onChange={e => setToken(e.target.value)} placeholder="Paste the access token returned by /api/auth/login"/></label>
