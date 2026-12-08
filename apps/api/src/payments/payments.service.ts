@@ -10,7 +10,7 @@ export class PaymentsService {
   constructor(private readonly prisma: PrismaService, private readonly config: ConfigService) {}
 
   async createPaymentLink(billId: string, actor: AuthUser) {
-    if (!actor.messId) throw new ForbiddenException('A mess account is required');
+    if (!actor.messId || ![UserRole.MESS_MANAGER, UserRole.STAFF, UserRole.STUDENT].includes(actor.role)) throw new ForbiddenException('Only mess staff or the billed student can create a payment link');
     const bill = await this.prisma.bill.findFirst({
       where: {
         id: billId,
@@ -99,6 +99,7 @@ export class PaymentsService {
     if (!link?.id) return { received: true, ignored: true };
     const payment = await this.prisma.payment.findUnique({ where: { providerLinkId: link.id } });
     if (!payment) return { received: true, unmatched: true };
+    if (payment.status === PaymentStatus.PAID) return { received: true, paid: true, duplicate: true };
     const paidPaise = Number(link.amount_paid ?? 0);
     const expectedPaise = Math.round(Number(payment.amount) * 100);
     if (link.status !== 'paid' || paidPaise < expectedPaise) {
