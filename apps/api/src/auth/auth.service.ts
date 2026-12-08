@@ -1,12 +1,51 @@
-import { Injectable, UnauthorizedException } from '@nestjs/common';
+import { ConflictException, Injectable, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
-import { compare } from 'bcryptjs';
+import { compare, hash } from 'bcryptjs';
+import { CollectionMethod, Prisma } from '@prisma/client';
+import { RegisterMessDto } from './register-mess.dto';
 import { PrismaService } from '../prisma.service';
 import { LoginDto } from './login.dto';
 @Injectable()
 export class AuthService {
  constructor(private prisma: PrismaService, private jwt: JwtService, private config: ConfigService) {}
+
+ async registerMess(dto: RegisterMessDto) {
+  const email = dto.email.trim().toLowerCase();
+  const slug = dto.messSlug.trim().toLowerCase();
+  const passwordHash = await hash(dto.password, 12);
+  try {
+   const mess = await this.prisma.mess.create({
+    data: {
+     name: dto.messName.trim(),
+     slug,
+     users: { create: { name: dto.ownerName.trim(), email, phone: dto.phone?.trim(), passwordHash, role: 'MESS_MANAGER' } },
+     paymentSetup: { create: {
+      method: dto.collectionMethod as CollectionMethod,
+      upiId: dto.upiId?.trim() || null,
+      qrImageUrl: dto.qrImageUrl?.trim() || null,
+      institutionName: dto.institutionName?.trim() || null,
+      instructions: dto.paymentInstructions?.trim() || null,
+     } },
+    },
+    include: { users: { where: { email }, select: { id: true, name: true, email: true, role: true } }, paymentSetup: true },
+   });
+   return { mess: { id: mess.id, name: mess.name, slug: mess.slug }, owner: mess.users[0], paymentSetup: mess.paymentSetup };
+  } catch (error) {
+   if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') throw new ConflictException('This mess URL or owner email is already registered');
+   throw error;
+  }
+ }
+
+ async getPublicPaymentMethod(messSlug: string) {
+  const mess = await this.prisma.mess.findFirst({
+   where: { slug: messSlug.toLowerCase(), isActive: true },
+   select: { name: true, paymentSetup: { select: { method: true, upiId: true, qrImageUrl: true, institutionName: true, instructions: true } } },
+  });
+  if (!mess) throw new UnauthorizedException('Mess not found');
+  return { messName: mess.name, paymentSetup: mess.paymentSetup };
+ }
+
  async login(dto: LoginDto) {
   const mess = await this.prisma.mess.findFirst({ where: { slug: dto.messSlug, isActive: true }, select: { id: true } });
   if (!mess) throw new UnauthorizedException('Invalid login details');
