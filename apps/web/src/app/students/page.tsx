@@ -1,6 +1,6 @@
 'use client';
 
-import { ChangeEvent, useMemo, useState } from 'react';
+import { ChangeEvent, useEffect, useMemo, useState } from 'react';
 import * as XLSX from 'xlsx';
 import { createWorker } from 'tesseract.js';
 import { getDocument, GlobalWorkerOptions } from 'pdfjs-dist';
@@ -45,6 +45,7 @@ export default function StudentsPage() {
   const [newStudent, setNewStudent] = useState<Student>(empty());
   const [duplicates, setDuplicates] = useState<Array<{row:number;reason:string}>>([]);
   const count = useMemo(() => students.length, [students]);
+  useEffect(() => { const saved = window.localStorage.getItem('messflow_access_token'); if (saved) setToken(saved); }, []);
 
   async function extract(file: File) {
     setBusy(true); setError(''); setMessage('Reading file…'); setFileName(file.name);
