@@ -16,3 +16,5 @@ export class ImportStudentsDto {
 }
 
 export class CreateStudentDto extends StudentRowDto {}
+
+export class StudentCredentialDto { @IsString() @Length(8,128) temporaryPassword!: string; }
