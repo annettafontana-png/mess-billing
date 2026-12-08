@@ -98,7 +98,7 @@ export class PaymentsService {
     const link = event.payload?.payment_link?.entity;
     if (!link?.id) return { received: true, ignored: true };
     const payment = await this.prisma.payment.findUnique({ where: { providerLinkId: link.id } });
-    if (!payment) return { received: true, unmatched: true };
+    if (!payment) throw new NotFoundException('Payment link is not registered yet; retry webhook delivery');
     if (payment.status === PaymentStatus.PAID) return { received: true, paid: true, duplicate: true };
     const paidPaise = Number(link.amount_paid ?? 0);
     const expectedPaise = Math.round(Number(payment.amount) * 100);
