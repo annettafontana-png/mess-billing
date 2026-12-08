@@ -163,7 +163,7 @@ export default function InventoryPage() {
             <td style={{ padding: 9, borderBottom: '1px solid #eee' }}>{new Date(m.createdAt).toLocaleString('en-IN')}</td>
             <td style={{ padding: 9, borderBottom: '1px solid #eee' }}>{m.stockItem.name}</td>
             <td style={{ padding: 9, borderBottom: '1px solid #eee' }}>{m.type}</td>
-            <td style={{ padding: 9, borderBottom: '1px solid #eee' }}>{Number(m.quantity).toLocaleString('en-IN')} {m.stockItem.unit}</td>
+            <td style={{ padding: 9, borderBottom: '1px solid #eee' }}>{(m.type === 'CONSUMPTION' ? -Number(m.quantity) : Number(m.quantity)).toLocaleString('en-IN')} {m.stockItem.unit}</td>
             <td style={{ padding: 9, borderBottom: '1px solid #eee' }}>{m.note || '—'}</td>
           </tr>)}</tbody>
         </table>
