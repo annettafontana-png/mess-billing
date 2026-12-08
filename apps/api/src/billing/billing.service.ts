@@ -2,7 +2,7 @@ import { BadRequestException, ConflictException, ForbiddenException, Injectable,
 import { BillStatus, MealStatus, Prisma, UserRole } from '@prisma/client';
 import { AuthUser } from '../auth/auth.types';
 import { PrismaService } from '../prisma.service';
-import { BillingPeriodDto } from './billing.dto';
+import { BillingChargeDto, BillingPeriodDto } from './billing.dto';
 @Injectable()
 export class BillingService {
  constructor(private readonly prisma:PrismaService){}

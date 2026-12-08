@@ -115,8 +115,6 @@ export class StudentsService {
       throw error;
     }
   }
-}
-
 
   async setCredentials(actor: AuthUser, studentId: string, temporaryPassword: string) {
     if (!actor.messId || actor.role !== 'MESS_MANAGER') throw new ForbiddenException('Only the mess manager can provision or reset student passwords');
@@ -126,3 +124,4 @@ export class StudentsService {
     await this.prisma.auditLog.create({ data: { messId: actor.messId, actorId: actor.userId, action: 'STUDENT_CREDENTIALS_RESET', entityType: 'User', entityId: studentId } });
     return { studentId, name: student.name, credentialsUpdated: true };
   }
+}
