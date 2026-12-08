@@ -46,7 +46,7 @@ Set DATABASE_URL and JWT_SECRET privately in your environment. Never commit secr
 - UPI setup can store a UPI ID, QR image URL and instructions. QR file upload/storage is a follow-up; the current signup accepts a hosted image URL.
 - SBI Collect setup stores the educational institution name and the instructions students should follow in the SBI Collect portal. MessFlow does not log into SBI Collect or claim automatic payment verification.
 - Gateway credentials are not requested during signup. A later gateway adapter will be configured per mess, so one contractor's provider will not be imposed on another.
-- The previous platform-wide Razorpay payment-link creation endpoint is deliberately disabled until tenant-specific gateway selection and credentials are implemented. The old webhook handler is retained for development, but no new Razorpay links can be created through the app.
+- Payment gateways are intentionally not wired into the application yet. Each mess currently stores only its own manual collection instructions; provider-specific gateway integrations will be added after contractor-level selection.
 
 
 ## Tenant security

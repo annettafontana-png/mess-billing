@@ -40,15 +40,6 @@ enum CollectionMethod {
   GATEWAY_LATER
 }
 
-enum PaymentStatus {
-  CREATED
-  PENDING
-  PAID
-  FAILED
-  EXPIRED
-  REFUNDED
-}
-
 enum BillStatus {
   DRAFT
   ISSUED
@@ -209,7 +200,6 @@ model Bill {
   issuedAt    DateTime?
   dueAt       DateTime?
   lines       BillLine[]
-  payments    Payment[]
   createdAt   DateTime   @default(now())
   updatedAt   DateTime   @updatedAt
 
@@ -312,27 +302,6 @@ model AuditLog {
 
   @@index([messId, createdAt])
   @@index([entityType, entityId])
-}
-
-
-model Payment {
-  id                String        @id @default(cuid())
-  messId            String
-  billId            String
-  bill              Bill          @relation(fields: [billId], references: [id], onDelete: Restrict)
-  provider          String        @default("RAZORPAY")
-  providerLinkId    String        @unique
-  providerPaymentId String?       @unique
-  shortUrl          String
-  amount            Decimal       @db.Decimal(10, 2)
-  currency          String        @default("INR")
-  status            PaymentStatus @default(CREATED)
-  paidAt            DateTime?
-  rawEvent          Json?
-  createdAt         DateTime      @default(now())
-  updatedAt         DateTime      @updatedAt
-
-  @@index([messId, billId, status])
 }
 
 
