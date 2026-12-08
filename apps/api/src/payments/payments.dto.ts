@@ -7,7 +7,8 @@ export class PaymentSetupDto {
   method!: CollectionMethod;
   @IsOptional() @IsString() @MaxLength(120)
   upiId?: string;
-  @Transform(({ value }) => value === '' ? undefined : value)\n  @IsOptional() @IsUrl({ require_protocol: true }) @MaxLength(1000)
+  @Transform(({ value }) => value === '' ? undefined : value)
+  @IsOptional() @IsUrl({ require_protocol: true }) @MaxLength(1000)
   qrImageUrl?: string;
   @IsOptional() @IsString() @MaxLength(200)
   institutionName?: string;
