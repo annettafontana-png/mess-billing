@@ -148,6 +148,7 @@ model MealEntry {
   servedAt    DateTime     @default(now())
   serviceDate DateTime     @db.Date
   basePrice   Decimal      @db.Decimal(10, 2)
+  mealTaken   Boolean      @default(true)
   status      MealStatus   @default(CONFIRMED)
   note        String?
   addOns      MealAddOn[]
