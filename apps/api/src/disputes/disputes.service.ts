@@ -57,8 +57,8 @@ export class DisputesService {
   }
 
   async decide(id: string, decision: 'ACCEPTED' | 'REJECTED', response: string, actor: AuthUser) {
-    if (!actor.messId || ![UserRole.MESS_MANAGER, UserRole.STAFF].includes(actor.role as UserRole)) {
-      throw new ForbiddenException('Only mess staff can resolve disputes');
+    if (!actor.messId || actor.role !== UserRole.MESS_MANAGER) {
+      throw new ForbiddenException('Only the mess manager can resolve disputes');
     }
     const dispute = await this.prisma.mealDispute.findFirst({
       where: { id, mealEntry: { messId: actor.messId } },
@@ -68,9 +68,13 @@ export class DisputesService {
     if (dispute.status !== DisputeStatus.OPEN) throw new BadRequestException('This dispute has already been reviewed');
 
     return this.prisma.$transaction(async tx => {
-      const updated = await tx.mealDispute.update({
-        where: { id },
+      const changed = await tx.mealDispute.updateMany({
+        where: { id, status: DisputeStatus.OPEN },
         data: { status: decision, response: response.trim(), resolvedAt: new Date() },
+      });
+      if (changed.count !== 1) throw new BadRequestException('This dispute has already been reviewed');
+      const updated = await tx.mealDispute.findUniqueOrThrow({
+        where: { id },
         include: { mealEntry: true, student: { select: { id: true, name: true } } },
       });
       await tx.mealEntry.update({
