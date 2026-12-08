@@ -21,10 +21,8 @@ export default function InventoryPage() {
   const [unit, setUnit] = useState('kg');
   const [quantity, setQuantity] = useState('0');
   const [minimum, setMinimum] = useState('0');
-  const [movementType, setMovementType] = useState<Record<string, Movement['type']>>({});
-  const [movementQty, setMovementQty] = useState<Record<string, string>>({});
-  const [movementNote, setMovementNote] = useState<Record<string, string>>({});
-  const [busy, setBusy] = useState(false);
+    const [movementQty, setMovementQty] = useState<Record<string, string>>({});
+    const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
 
@@ -93,12 +91,11 @@ export default function InventoryPage() {
   function recordMovement(item: StockItem) {
     return run(async () => {
       await request('/inventory/' + item.id + '/movements', { method: 'POST', body: JSON.stringify({
-        type: movementType[item.id] || 'PURCHASE',
+        type: 'ADJUSTMENT',
         quantity: Number(movementQty[item.id]),
         note: movementNote[item.id] || undefined,
       }) });
       setMovementQty(values => ({ ...values, [item.id]: '' }));
-      setMovementNote(values => ({ ...values, [item.id]: '' }));
       setMessage('Stock movement recorded.');
       await load();
     });
@@ -111,7 +108,7 @@ export default function InventoryPage() {
   return <main style={{ maxWidth: 1100, margin: '28px auto', padding: 20, color: '#172438' }}>
     <a href="/">← MessFlow</a>
     <h1>Inventory &amp; stock</h1>
-    <p>Track purchases, kitchen consumption and stock corrections for this mess. Staff can record movements; only the mess manager can add or edit stock items.</p>
+    <p>Only the mess contractor can add stock items and adjust their quantities. Staff and students cannot access inventory management.</p>
     {error && <p role="alert" style={{ color: '#b42318' }}>{error}</p>}
     {message && <p role="status" style={{ color: '#067647' }}>{message}</p>}
 
@@ -137,38 +134,30 @@ export default function InventoryPage() {
           <p style={{ fontSize: 24, fontWeight: 700, margin: '10px 0 2px' }}>{Number(item.quantity).toLocaleString('en-IN')} <small style={{ fontSize: 13 }}>{item.unit}</small></p>
           <small>Minimum level: {Number(item.minimumQuantity).toLocaleString('en-IN')} {item.unit}</small>
           {role === 'MESS_MANAGER' && <div><button disabled={busy} onClick={() => editItem(item)} style={{ ...button, marginTop: 8 }}>Edit item details</button></div>}
-          <div style={{ borderTop: '1px solid #eee', marginTop: 12, paddingTop: 12 }}>
-            <label>Movement
-              <select value={movementType[item.id] || 'PURCHASE'} onChange={e => setMovementType(v => ({ ...v, [item.id]: e.target.value as Movement['type'] }))} style={field}>
-                <option value="PURCHASE">Purchase / stock received (+)</option>
-                <option value="CONSUMPTION">Kitchen consumption (-)</option>
-                <option value="ADJUSTMENT">Adjustment (+ or -)</option>
-              </select>
-            </label>
-            <label>Quantity<input type="number" required step="0.001" value={movementQty[item.id] || ''} onChange={e => setMovementQty(v => ({ ...v, [item.id]: e.target.value }))} placeholder="Enter quantity" style={field} /></label>
-            <label>Note (optional)<input maxLength={300} value={movementNote[item.id] || ''} onChange={e => setMovementNote(v => ({ ...v, [item.id]: e.target.value }))} placeholder="Supplier, meal, correction..." style={field} /></label>
-            <button disabled={busy || !movementQty[item.id] || Number(movementQty[item.id]) === 0} onClick={() => recordMovement(item)} style={{ ...button, marginTop: 10 }}>Save movement</button>
-          </div>
+          {role === 'MESS_MANAGER' && <div style={{ borderTop: '1px solid #eee', marginTop: 12, paddingTop: 12 }}>
+            <label>Weight adjustment<input type="number" required step="0.001" value={movementQty[item.id] || ''} onChange={e => setMovementQty(v => ({ ...v, [item.id]: e.target.value }))} placeholder="Use + to add, − to reduce" style={field} /></label>
+            <button disabled={busy || !movementQty[item.id] || Number(movementQty[item.id]) === 0} onClick={() => recordMovement(item)} style={{ ...button, marginTop: 10 }}>Save adjustment</button>
+          </div>}
         </article>)}
       </div>
-      {!items.length && <p>No stock items yet. A mess manager can add the first item above.</p>}
+      {!items.length && <p>No stock items yet. The mess contractor can add the first item above.</p>}
     </section>
 
-    <section style={{ ...card, marginTop: 24 }}>
+    {role === 'MESS_MANAGER' && <section style={{ ...card, marginTop: 24 }}>
       <h2 style={{ marginTop: 0 }}>Recent stock movements</h2>
       <div style={{ overflowX: 'auto' }}>
         <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
-          <thead><tr>{['Date','Item','Movement','Quantity','Note'].map(label => <th key={label} style={{ padding: 9, borderBottom: '1px solid #ddd' }}>{label}</th>)}</tr></thead>
+          <thead><tr>{['Date','Item','Adjustment','Change','Note'].map(label => <th key={label} style={{ padding: 9, borderBottom: '1px solid #ddd' }}>{label}</th>)}</tr></thead>
           <tbody>{movements.map(m => <tr key={m.id}>
             <td style={{ padding: 9, borderBottom: '1px solid #eee' }}>{new Date(m.createdAt).toLocaleString('en-IN')}</td>
             <td style={{ padding: 9, borderBottom: '1px solid #eee' }}>{m.stockItem.name}</td>
-            <td style={{ padding: 9, borderBottom: '1px solid #eee' }}>{m.type}</td>
+            <td style={{ padding: 9, borderBottom: '1px solid #eee' }}>{m.type === 'ADJUSTMENT' ? 'Adjustment' : m.type}</td>
             <td style={{ padding: 9, borderBottom: '1px solid #eee' }}>{(m.type === 'CONSUMPTION' ? -Number(m.quantity) : Number(m.quantity)).toLocaleString('en-IN')} {m.stockItem.unit}</td>
             <td style={{ padding: 9, borderBottom: '1px solid #eee' }}>{m.note || '—'}</td>
           </tr>)}</tbody>
         </table>
       </div>
       {!movements.length && <p>No movements recorded yet.</p>}
-    </section>
+    </section>}
   </main>;
 }
