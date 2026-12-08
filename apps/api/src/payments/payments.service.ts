@@ -1,4 +1,4 @@
-import { BadRequestException, ForbiddenException, Injectable, InternalServerErrorException, NotFoundException, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, Injectable, InternalServerErrorException, NotFoundException, ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { BillStatus, PaymentStatus, UserRole } from '@prisma/client';
 import { createHmac, timingSafeEqual } from 'crypto';
@@ -9,70 +9,10 @@ import { PrismaService } from '../prisma.service';
 export class PaymentsService {
   constructor(private readonly prisma: PrismaService, private readonly config: ConfigService) {}
 
-  async createPaymentLink(billId: string, actor: AuthUser) {
-    if (!actor.messId || ![UserRole.MESS_MANAGER, UserRole.STAFF, UserRole.STUDENT].includes(actor.role)) throw new ForbiddenException('Only mess staff or the billed student can create a payment link');
-    const bill = await this.prisma.bill.findFirst({
-      where: {
-        id: billId,
-        messId: actor.messId,
-        ...(actor.role === UserRole.STUDENT ? { studentId: actor.userId } : {}),
-      },
-      include: { student: { select: { name: true, email: true, phone: true } } },
-    });
-    if (!bill) throw new NotFoundException('Bill not found');
-    if (![BillStatus.ISSUED, BillStatus.PARTIALLY_PAID].includes(bill.status)) {
-      if (bill.status === BillStatus.PAID) throw new BadRequestException('This bill is already paid');
-      throw new BadRequestException('Only issued bills can be paid');
-    }
-
-    const keyId = this.config.get<string>('RAZORPAY_KEY_ID');
-    const keySecret = this.config.get<string>('RAZORPAY_KEY_SECRET');
-    if (!keyId || !keySecret) throw new InternalServerErrorException('Online payments are not configured');
-
-    const amountPaise = Math.round(Number(bill.totalAmount) * 100);
-    if (!Number.isSafeInteger(amountPaise) || amountPaise <= 0) throw new BadRequestException('Bill amount must be greater than zero');
-    const webUrl = this.config.get<string>('WEB_URL')?.split(',')[0];
-    const payload = {
-      amount: amountPaise,
-      currency: 'INR',
-      accept_partial: false,
-      reference_id: bill.id,
-      description: `MessFlow bill ${bill.periodMonth}/${bill.periodYear}`,
-      customer: {
-        name: bill.student.name,
-        ...(bill.student.email ? { email: bill.student.email } : {}),
-        ...(bill.student.phone ? { contact: bill.student.phone } : {}),
-      },
-      notify: { sms: false, email: false },
-      reminder_enable: false,
-      notes: { billId: bill.id, messId: actor.messId },
-      ...(webUrl ? { callback_url: `${webUrl.replace(/\/$/, '')}/payment/return`, callback_method: 'get' } : {}),
-    };
-
-    const response = await fetch('https://api.razorpay.com/v1/payment_links', {
-      method: 'POST',
-      headers: {
-        Authorization: `Basic ${Buffer.from(`${keyId}:${keySecret}`).toString('base64')}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify(payload),
-    });
-    const result = await response.json() as { id?: string; short_url?: string; status?: string; error?: { description?: string } };
-    if (!response.ok || !result.id || !result.short_url) {
-      throw new BadRequestException(result.error?.description ?? 'Payment provider could not create a payment link');
-    }
-
-    const payment = await this.prisma.payment.create({
-      data: {
-        messId: actor.messId,
-        billId: bill.id,
-        providerLinkId: result.id,
-        shortUrl: result.short_url,
-        amount: bill.totalAmount,
-        status: result.status === 'created' ? PaymentStatus.CREATED : PaymentStatus.PENDING,
-      },
-    });
-    return { paymentId: payment.id, paymentUrl: payment.shortUrl, amount: payment.amount, currency: payment.currency, status: payment.status };
+  async createPaymentLink(_billId: string, _actor: AuthUser) {
+    throw new ServiceUnavailableException(
+      'Online gateway checkout is not enabled yet. This mess uses its configured offline payment instructions until a gateway is selected for the tenant.',
+    );
   }
 
   async handleRazorpayWebhook(rawBody: Buffer, signature?: string) {
