@@ -7,7 +7,7 @@ const stats = [
 export default function Home() {
  return <main className="shell">
   <aside className="sidebar"><h2>MessFlow<span>.</span></h2><div className="mess-card"><b>SHARMA MESS</b><small>Manager workspace</small></div>
-   <nav><b>Overview</b><a href="/attendance">Meal attendance</a><a href="/students">Students</a><a href="/login">Sign in</a><span>Billing &amp; payments</span><span>Add-on menu</span><span>Inventory</span><span>Disputes</span></nav>
+   <nav><b>Overview</b><a href="/attendance">Meal attendance</a><a href="/students">Students</a><a href="/login">Sign in</a><span>Billing &amp; payments</span><a href="/pricing">Meal rates &amp; add-ons</a><span>Inventory</span><span>Disputes</span></nav>
    <div className="profile">RS &nbsp; Rahul Sharma<small>Mess manager</small></div>
   </aside>
   <section className="content"><header><span>Workspace / Overview</span><span>Manager workspace</span></header>

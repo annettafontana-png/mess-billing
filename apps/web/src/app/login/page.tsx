@@ -18,7 +18,8 @@ export default function LoginPage() {
       const data = await response.json();
       if (!response.ok) throw new Error(data.message || 'Login failed');
       window.localStorage.setItem('messflow_access_token', data.accessToken);
-      window.location.href = '/students';
+      window.localStorage.setItem('messflow_user_role', data.user?.role ?? '');
+      window.location.href = '/pricing';
     } catch (e) { setError(e instanceof Error ? e.message : 'Login failed'); }
     finally { setBusy(false); }
   }
