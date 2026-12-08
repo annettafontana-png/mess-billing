@@ -40,7 +40,13 @@ enum CollectionMethod {
   GATEWAY_LATER
 }
 
-enum PaymentSubmissionStatus {\n  PENDING\n  APPROVED\n  REJECTED\n}\n\nenum BillingChargeType {
+enum PaymentSubmissionStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum BillingChargeType {
   PERCENTAGE
   FIXED
 }
@@ -77,7 +83,8 @@ model Mess {
   importBatches StudentImportBatch[]
   auditLogs     AuditLog[]
   billingCharges MessBillingCharge[]
-  paymentSetup  MessPaymentSetup?\n  paymentSubmissions StudentPaymentSubmission[]
+  paymentSetup  MessPaymentSetup?
+  paymentSubmissions StudentPaymentSubmission[]
   createdAt     DateTime            @default(now())
   updatedAt     DateTime            @updatedAt
 }
@@ -96,7 +103,8 @@ model User {
   isActive        Boolean             @default(true)
   markedMeals     MealEntry[]         @relation("MealMarkedBy")
   studentMeals    MealEntry[]         @relation("MealStudent")
-  bills           Bill[]\n  paymentSubmissions StudentPaymentSubmission[]
+  bills           Bill[]
+  paymentSubmissions StudentPaymentSubmission[]
   disputes        MealDispute[]
   pushSubs        PushSubscription[]
   notifications   Notification[]
@@ -207,7 +215,8 @@ model Bill {
   status      BillStatus @default(DRAFT)
   issuedAt    DateTime?
   dueAt       DateTime?
-  lines       BillLine[]\n  paymentSubmissions StudentPaymentSubmission[]
+  lines       BillLine[]
+  paymentSubmissions StudentPaymentSubmission[]
   createdAt   DateTime   @default(now())
   updatedAt   DateTime   @updatedAt
 
