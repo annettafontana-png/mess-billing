@@ -9,15 +9,15 @@ export class InventoryService {
   constructor(private readonly prisma: PrismaService) {}
 
   private mess(actor: AuthUser) {
-    if (!actor.messId || !['MESS_MANAGER', 'STAFF'].includes(actor.role)) {
-      throw new ForbiddenException('Only mess managers and staff can access inventory');
+    if (!actor.messId || actor.role !== 'MESS_MANAGER') {
+      throw new ForbiddenException('Only the mess contractor can access inventory');
     }
     return actor.messId;
   }
 
   private manager(actor: AuthUser) {
     const messId = this.mess(actor);
-    if (actor.role !== 'MESS_MANAGER') throw new ForbiddenException('Only the mess manager can create or edit stock items');
+    if (actor.role !== 'MESS_MANAGER') throw new ForbiddenException('Only the mess contractor can manage stock');
     return messId;
   }
 
@@ -103,14 +103,14 @@ export class InventoryService {
     const messId = this.mess(actor);
     const quantity = new Prisma.Decimal(dto.quantity);
     if (quantity.isZero()) throw new BadRequestException('Movement quantity cannot be zero');
-    if (dto.type !== StockMovementType.ADJUSTMENT && quantity.isNegative()) {
-      throw new BadRequestException('Purchase and consumption quantities must be positive');
+    if (dto.type !== StockMovementType.ADJUSTMENT) {
+      throw new BadRequestException('Only stock adjustments are supported');
     }
     const item = await this.prisma.stockItem.findFirst({ where: { id, messId } });
     if (!item) throw new NotFoundException('Stock item not found');
 
     return this.prisma.$transaction(async tx => {
-      const delta = dto.type === StockMovementType.CONSUMPTION ? quantity.negated() : quantity;
+      const delta = quantity;
       const nextQuantity = item.quantity.plus(delta);
       if (nextQuantity.isNegative()) throw new BadRequestException('This movement would make stock negative');
       const changed = await tx.stockItem.updateMany({
