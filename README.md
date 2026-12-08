@@ -30,12 +30,16 @@ pnpm --filter @mess/api prisma:generate
 pnpm --filter @mess/api prisma:migrate
 pnpm dev
 ```
+
 Web: http://localhost:3000 · API: http://localhost:4000/api
 
 Set DATABASE_URL and JWT_SECRET privately in .env. Never commit secrets.
 
 ## Tenant security
 Every operational row is scoped by messId. Tenant scope comes from the verified JWT, never a client-provided mess ID. Students may only read their own meals and bills. Staff actions should be role-checked and corrections audited.
+
+## Credential warning
+The removed legacy Django source remains available in earlier Git commits. If any real database/API credential was ever committed there, rotate it immediately; deleting a file from the latest commit does not remove it from Git history.
 
 ## Status
 MVP foundation only: PWA shell, NestJS API, tenant-aware schema, JWT login and meal record/list endpoints. Student onboarding, PDF import review, add-on administration, push delivery worker, disputes, inventory CRUD, monthly bill generation, payments, tests and deployment automation remain to be implemented and tested. Not production-ready yet.
