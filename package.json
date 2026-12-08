@@ -1,0 +1,1 @@
+{"name":"mess-billing","private":true,"packageManager":"pnpm@9.15.0","scripts":{"dev":"pnpm --parallel --filter @mess/api --filter @mess/web dev","build":"pnpm --recursive build","typecheck":"pnpm --recursive typecheck"}}
