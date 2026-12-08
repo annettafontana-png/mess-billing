@@ -1,8 +1,8 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import { Prisma, StockMovementType } from '@prisma/client';
 import { AuthUser } from '../auth/auth.types';
 import { PrismaService } from '../prisma.service';
-import { CreateStockItemDto, CreateStockMovementDto, InventoryMovementInput, UpdateStockItemDto } from './inventory.dto';
+import { CreateStockItemDto, CreateStockMovementDto, UpdateStockItemDto } from './inventory.dto';
 
 @Injectable()
 export class InventoryService {
@@ -93,14 +93,14 @@ export class InventoryService {
     const messId = this.mess(actor);
     const quantity = new Prisma.Decimal(dto.quantity);
     if (quantity.isZero()) throw new BadRequestException('Movement quantity cannot be zero');
-    if (dto.type !== InventoryMovementInput.ADJUSTMENT && quantity.isNegative()) {
+    if (dto.type !== StockMovementType.ADJUSTMENT && quantity.isNegative()) {
       throw new BadRequestException('Purchase and consumption quantities must be positive');
     }
     const item = await this.prisma.stockItem.findFirst({ where: { id, messId } });
     if (!item) throw new NotFoundException('Stock item not found');
 
     return this.prisma.$transaction(async tx => {
-      const delta = dto.type === InventoryMovementInput.CONSUMPTION ? quantity.negated() : quantity;
+      const delta = dto.type === StockMovementType.CONSUMPTION ? quantity.negated() : quantity;
       const nextQuantity = item.quantity.plus(delta);
       if (nextQuantity.isNegative()) throw new BadRequestException('This movement would make stock negative');
       const changed = await tx.stockItem.updateMany({
