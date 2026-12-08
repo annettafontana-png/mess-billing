@@ -4,6 +4,7 @@ import { JwtService } from '@nestjs/jwt';
 import { compare, hash } from 'bcryptjs';
 import { CollectionMethod, Prisma } from '@prisma/client';
 import { RegisterMessDto } from './register-mess.dto';
+import { UpdatePaymentSetupDto } from './update-payment-setup.dto';
 import { PrismaService } from '../prisma.service';
 import { LoginDto } from './login.dto';
 @Injectable()
@@ -40,7 +41,7 @@ export class AuthService {
  }
 
 
- async updatePaymentSetup(dto: RegisterMessDto, actor: { messId: string | null; role: string }) {
+ async updatePaymentSetup(dto: UpdatePaymentSetupDto, actor: { messId: string | null; role: string }) {
   if (!actor.messId || actor.role !== 'MESS_MANAGER') throw new ForbiddenException('Only the mess manager can update payment collection settings');
   if (dto.collectionMethod === CollectionMethod.UPI_QR && !dto.upiId?.trim() && !dto.qrImageUrl?.trim()) throw new BadRequestException('Provide a UPI ID or hosted QR image URL');
   if (dto.collectionMethod === CollectionMethod.SBI_COLLECT && !dto.institutionName?.trim() && !dto.paymentInstructions?.trim()) throw new BadRequestException('Provide the educational institution name or SBI Collect instructions');
