@@ -1,10 +1,5 @@
+import { StockMovementType } from '@prisma/client';
 import { IsEnum, IsNumber, IsOptional, IsString, Length } from 'class-validator';
-
-export enum InventoryMovementInput {
-  PURCHASE = 'PURCHASE',
-  CONSUMPTION = 'CONSUMPTION',
-  ADJUSTMENT = 'ADJUSTMENT',
-}
 
 export class CreateStockItemDto {
   @IsString() @Length(1, 100) name!: string;
@@ -20,7 +15,7 @@ export class UpdateStockItemDto {
 }
 
 export class CreateStockMovementDto {
-  @IsEnum(InventoryMovementInput) type!: InventoryMovementInput;
+  @IsEnum(StockMovementType) type!: StockMovementType;
   @IsNumber({ maxDecimalPlaces: 3 }) quantity!: number;
   @IsOptional() @IsString() @Length(0, 300) note?: string;
 }
