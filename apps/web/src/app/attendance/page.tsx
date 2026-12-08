@@ -10,7 +10,7 @@ const today = () => { const d=new Date(); return [d.getFullYear(),String(d.getMo
 export default function AttendancePage(){
  const [token,setToken]=useState(''),[students,setStudents]=useState<Student[]>([]),[addOns,setAddOns]=useState<AddOn[]>([]);
  const [recorded,setRecorded]=useState<Set<string>>(new Set()),[selected,setSelected]=useState<Set<string>>(new Set());
- const [config,setConfig]=useState<Config>({}),[expanded,setExpanded]=useState<Set<string>>(new Set());
+ const [config,setConfig]=useState<Config>({}),[expanded,setExpanded]=useState<Set<string>>(new Set()),[extrasOnly,setExtrasOnly]=useState<Set<string>>(new Set());
  const [type,setType]=useState('BREAKFAST'),[date,setDate]=useState(today()),[search,setSearch]=useState('');
  const [busy,setBusy]=useState(false),[message,setMessage]=useState(''),[error,setError]=useState('');
  async function load(t:string,d:string,mealType:string){
@@ -21,7 +21,7 @@ export default function AttendancePage(){
   if(!results[1].ok) throw new Error(data[1].message||'Could not load attendance');
   if(!results[2].ok) throw new Error(data[2].message||'Could not load add-ons');
   setStudents(data[0]); setRecorded(new Set((data[1] as Meal[]).filter(m=>m.type===mealType).map(m=>m.studentId)));
-  setAddOns((data[2].addOns||[]).filter((a:AddOn)=>a.isActive)); setSelected(new Set()); setConfig({}); setExpanded(new Set());
+  setAddOns((data[2].addOns||[]).filter((a:AddOn)=>a.isActive)); setSelected(new Set()); setConfig({}); setExpanded(new Set()); setExtrasOnly(new Set());
  }
  useEffect(()=>{const t=window.localStorage.getItem('messflow_access_token');if(t){setToken(t);load(t,date,type).catch(e=>setError(e.message));}},[]);
  useEffect(()=>{if(token)load(token,date,type).catch(e=>setError(e.message));},[date,type]);
@@ -34,9 +34,9 @@ export default function AttendancePage(){
   if(!selected.size)return;setBusy(true);setError('');setMessage('');
   let saved=0,skipped=0;const failed:string[]=[];
   try{
-   const ids=[...selected],withExtras=ids.filter(id=>extras(id).length),plain=ids.filter(id=>!extras(id).length);
+   const ids=[...selected];const invalid=ids.filter(id=>extrasOnly.has(id)&&!extras(id).length);if(invalid.length){setError('Add at least one extra for every student marked Extras only.');setBusy(false);return;}const withExtras=ids.filter(id=>extras(id).length||extrasOnly.has(id)),plain=ids.filter(id=>!extras(id).length&&!extrasOnly.has(id));
    for(const id of withExtras){
-    const r=await fetch(API+'/meals',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({studentId:id,type,serviceDate:date,addOns:extras(id)})});
+    const r=await fetch(API+'/meals',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({studentId:id,type,serviceDate:date,regularMeal:!extrasOnly.has(id),addOns:extras(id)})});
     const d=await r.json();if(r.ok)saved++;else if(r.status===400&&String(d.message||'').toLowerCase().includes('already'))skipped++;else failed.push(students.find(s=>s.id===id)?.name||id);
    }
    if(plain.length){const r=await fetch(API+'/meals/bulk',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({studentIds:plain,type,serviceDate:date})});const d=await r.json();if(r.ok){saved+=Number(d.created||0);skipped+=Number(d.skipped||0);}else failed.push(...plain.map(id=>students.find(s=>s.id===id)?.name||id));}
@@ -56,8 +56,8 @@ export default function AttendancePage(){
     {filtered.map(s=><div className={recorded.has(s.id)?'attendance-student is-recorded':'attendance-student'} key={s.id}>
      <label className="attendance-row"><input type="checkbox" checked={recorded.has(s.id)||selected.has(s.id)} disabled={recorded.has(s.id)||busy} onChange={()=>toggle(s.id)}/><span className="student-info"><b>{s.name}</b><small>{[s.rollNumber,s.roomNumber?'Room '+s.roomNumber:null].filter(Boolean).join(' · ')||'No roll or room details'}</small></span><span className="attendance-status">{recorded.has(s.id)?'Recorded':'Not marked'}</span></label>
      {!recorded.has(s.id)&&selected.has(s.id)&&<div className="student-extras"><button type="button" className="extras-toggle" onClick={()=>setExpanded(old=>{const n=new Set(old);n.has(s.id)?n.delete(s.id):n.add(s.id);return n;})}>{expanded.has(s.id)?'Hide extras':'＋ Add extras'} <small>{extras(s.id).length?'Selected '+extras(s.id).length:'Optional · this student only'}</small></button>
-      {expanded.has(s.id)&&<div className="extras-options">{addOns.length?addOns.map(a=><label className="extra-option" key={a.id}><span>{a.name}<small>₹{Number(a.price).toFixed(2)} each</small></span><input type="number" min="0" max="20" step="1" aria-label={a.name+' quantity for '+s.name} value={config[s.id]?.[a.id]||''} onChange={e=>quantity(s.id,a.id,e.target.value)} disabled={busy}/></label>):<p className="muted">No active extras. Add them in <a href="/pricing">Pricing</a>.</p>}
-       <p className="extras-total">Extras total: ₹{extras(s.id).reduce((sum,x)=>sum+x.quantity*Number(addOns.find(a=>a.id===x.catalogItemId)?.price||0),0).toFixed(2)}</p></div>}
+      {expanded.has(s.id)&&<div className="extras-options"><label className="extra-option"><span><b>Student did not take regular meal</b><small>Record selected extras only; regular meal charge will be ₹0</small></span><input type="checkbox" checked={extrasOnly.has(s.id)} onChange={e=>setExtrasOnly(old=>{const n=new Set(old);e.target.checked?n.add(s.id):n.delete(s.id);return n;})} disabled={busy}/></label>{addOns.length?addOns.map(a=><label className="extra-option" key={a.id}><span>{a.name}<small>₹{Number(a.price).toFixed(2)} each</small></span><input type="number" min="0" max="20" step="1" aria-label={a.name+' quantity for '+s.name} value={config[s.id]?.[a.id]||''} onChange={e=>quantity(s.id,a.id,e.target.value)} disabled={busy}/></label>):<p className="muted">No active extras. Add them in <a href="/pricing">Pricing</a>.</p>}
+       {extrasOnly.has(s.id)&&!extras(s.id).length&&<p className="error">Select at least one extra for an extras-only entry.</p>}<p className="extras-total">Extras total: ₹{extras(s.id).reduce((sum,x)=>sum+x.quantity*Number(addOns.find(a=>a.id===x.catalogItemId)?.price||0),0).toFixed(2)}</p></div>}
      </div>}
     </div>)}
     {!filtered.length&&<p className="muted empty">No students match this search.</p>}
