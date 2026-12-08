@@ -25,7 +25,7 @@ export class SubmitStudentPaymentDto {
 }
 
 export class ReviewStudentPaymentDto {
-  @IsEnum(['APPROVED', 'REJECTED'])
+  @IsEnum({ APPROVED: 'APPROVED', REJECTED: 'REJECTED' })
   decision!: 'APPROVED' | 'REJECTED';
   @IsOptional() @IsString() @MaxLength(500)
   reviewNote?: string;
