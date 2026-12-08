@@ -1,6 +1,7 @@
 'use client';
 
 import { FormEvent, useState } from 'react';
+import type { CSSProperties } from 'react';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000/api';
 
@@ -40,7 +41,7 @@ export default function SignupPage() {
     <p>Your workspace for <b>{created.mess.name}</b> is ready.</p>
     <div style={styles.notice}>Mess URL: <b>{created.mess.slug}</b><br/>Owner login: <b>{created.owner.email}</b></div>
     <p>Next: sign in, add meal prices and import your student roster. Your payment collection details have been saved; payment gateway automation is not enabled yet.</p>
-    <a href="/login" style={styles.button}>Go to sign in</a>
+    <a href="/" style={styles.button}>Return to MessFlow</a>
   </section></main>;
 
   return <main style={styles.page}>
@@ -81,7 +82,7 @@ export default function SignupPage() {
   </main>;
 }
 
-const styles: Record<string, React.CSSProperties> = {
+const styles: Record<string, CSSProperties> = {
   page: { minHeight: '100vh', background: '#f4f6f8', padding: '48px 18px', display: 'flex', justifyContent: 'center', alignItems: 'flex-start', color: '#17212b' },
   card: { width: '100%', maxWidth: 620, background: '#fff', border: '1px solid #e2e8ee', borderRadius: 16, padding: 32, boxShadow: '0 12px 36px rgba(20,40,60,.06)' },
   eyebrow: { color: '#477a69', fontSize: 12, fontWeight: 700, letterSpacing: 1.2 },
