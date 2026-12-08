@@ -1,15 +1,25 @@
-# Mess Billing
+# MessFlow — Mess Billing SaaS
 
-Multi-tenant mess operations platform.
+Multi-tenant college mess attendance, billing and inventory platform.
+
+## Workflow
+1. Contractor/staff selects students and confirms breakfast, lunch or dinner.
+2. Every confirmation creates an auditable meal-ledger record.
+3. Student receives a notification and can review/dispute the entry.
+4. Add-ons (paneer, curd, etc.) save the item name and price snapshot at the time of service.
+5. Monthly bills are generated from confirmed meals and add-ons.
+6. Contractors maintain student rosters and stock levels.
 
 ## Stack
-- Next.js App Router PWA
+- Next.js App Router + TypeScript PWA
 - NestJS + TypeScript API
-- PostgreSQL + Prisma
-- Redis + BullMQ background jobs
-- Web Push notifications
+- PostgreSQL (Neon recommended) + Prisma
+- Redis + BullMQ for notification and billing jobs
+- Web Push / VAPID
+- PDF extraction plus human review before student import
+- Cloudflare R2 for uploaded documents
 
-## Local development
+## Local setup
 Requires Node.js 20+, pnpm 9+, Docker.
 
 ```sh
@@ -22,11 +32,10 @@ pnpm dev
 ```
 Web: http://localhost:3000 · API: http://localhost:4000/api
 
-## Product flows
-Contractor records meals; student receives a push alert and can dispute an individual meal. Add-ons retain price snapshots. Monthly bills aggregate meal and add-on ledger entries. Mess managers maintain student rosters and inventory.
+Set DATABASE_URL and JWT_SECRET privately in .env. Never commit secrets.
 
-## Security
-Never commit secrets. Tenant scope must come from the authenticated identity, not client-supplied mess IDs. Rotate the Supabase credential exposed in the legacy Django ZIP; this rebuild does not use it.
+## Tenant security
+Every operational row is scoped by messId. Tenant scope comes from the verified JWT, never a client-provided mess ID. Students may only read their own meals and bills. Staff actions should be role-checked and corrections audited.
 
 ## Status
-This is an initial architecture scaffold, not production-ready. Authentication onboarding, complete dispute workflows, push delivery jobs, student import, stock CRUD, bill generation, QR scanning, payment integration, tests and deployment automation remain to be implemented and verified.
+MVP foundation only: PWA shell, NestJS API, tenant-aware schema, JWT login and meal record/list endpoints. Student onboarding, PDF import review, add-on administration, push delivery worker, disputes, inventory CRUD, monthly bill generation, payments, tests and deployment automation remain to be implemented and tested. Not production-ready yet.
