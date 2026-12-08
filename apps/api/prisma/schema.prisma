@@ -33,6 +33,13 @@ enum DisputeStatus {
   RESOLVED
 }
 
+enum CollectionMethod {
+  UPI_QR
+  SBI_COLLECT
+  OTHER_MANUAL
+  GATEWAY_LATER
+}
+
 enum PaymentStatus {
   CREATED
   PENDING
@@ -73,6 +80,7 @@ model Mess {
   notifications Notification[]
   importBatches StudentImportBatch[]
   auditLogs     AuditLog[]
+  paymentSetup  MessPaymentSetup?
   createdAt     DateTime            @default(now())
   updatedAt     DateTime            @updatedAt
 }
@@ -325,4 +333,18 @@ model Payment {
   updatedAt         DateTime      @updatedAt
 
   @@index([messId, billId, status])
+}
+
+
+model MessPaymentSetup {
+  id              String           @id @default(cuid())
+  messId          String           @unique
+  mess            Mess             @relation(fields: [messId], references: [id], onDelete: Cascade)
+  method          CollectionMethod
+  upiId           String?
+  qrImageUrl      String?
+  institutionName String?
+  instructions    String?
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
 }
