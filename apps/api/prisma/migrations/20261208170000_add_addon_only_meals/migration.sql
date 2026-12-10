@@ -1,1 +1,0 @@
-ALTER TABLE "MealEntry" ADD COLUMN "mealTaken" BOOLEAN NOT NULL DEFAULT true;

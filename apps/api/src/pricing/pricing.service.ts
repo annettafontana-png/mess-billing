@@ -1,5 +1,5 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import { MealType, UserRole } from '@prisma/client';
+import { MealType, UserRole, Prisma } from '@prisma/client';
 import { AuthUser } from '../auth/auth.types';
 import { PrismaService } from '../prisma.service';
 import { CreateAddOnDto, UpdateAddOnDto, UpdateMealRatesDto } from './pricing.dto';
@@ -9,7 +9,7 @@ export class PricingService {
   constructor(private readonly prisma: PrismaService) {}
 
   private messId(actor: AuthUser) {
-    if (!actor.messId || ![UserRole.MESS_MANAGER, UserRole.STAFF].includes(actor.role as UserRole)) {
+    if (!actor.messId || actor.role !== UserRole.MESS_MANAGER && actor.role !== UserRole.STAFF) {
       throw new ForbiddenException('A mess manager or staff account is required');
     }
     return actor.messId;
@@ -68,7 +68,7 @@ export class PricingService {
         where: { id, messId },
         data: { ...dto, ...(dto.name ? { name: dto.name.trim() } : {}) },
       });
-      await this.prisma.auditLog.create({ data: { messId, actorId: actor.userId, action: 'ADDON_UPDATED', entityType: 'AddOnCatalogItem', entityId: item.id, metadata: dto } });
+      await this.prisma.auditLog.create({ data: { messId, actorId: actor.userId, action: 'ADDON_UPDATED', entityType: 'AddOnCatalogItem', entityId: item.id, metadata: { ...dto } } });
       return item;
     } catch (error: any) {
       if (error?.code === 'P2025') throw new NotFoundException('Add-on not found in this mess');

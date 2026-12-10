@@ -9,7 +9,7 @@ import { BulkMealDto } from './bulk-meal.dto';
 export class MealsService {
  constructor(private prisma: PrismaService) {}
  async create(dto: CreateMealDto, actor: AuthUser) {
-  if (!actor.messId || ![UserRole.MESS_MANAGER, UserRole.STAFF].includes(actor.role as UserRole)) throw new BadRequestException('Only mess staff can record meals');
+  if (!actor.messId || actor.role !== UserRole.MESS_MANAGER && actor.role !== UserRole.STAFF) throw new BadRequestException('Only mess staff can record meals');
   const student = await this.prisma.user.findFirst({ where: { id: dto.studentId, messId: actor.messId, role: UserRole.STUDENT, isActive: true }, select: { id: true, name: true } });
   if (!student) throw new NotFoundException('Student not found in this mess');
   const regularMeal = dto.regularMeal !== false;
@@ -36,7 +36,7 @@ export class MealsService {
   }
  }
  async bulk(dto: BulkMealDto, actor: AuthUser) {
-  if (!actor.messId || ![UserRole.MESS_MANAGER, UserRole.STAFF].includes(actor.role as UserRole)) throw new BadRequestException('Only mess staff can record meals');
+  if (!actor.messId || actor.role !== UserRole.MESS_MANAGER && actor.role !== UserRole.STAFF) throw new BadRequestException('Only mess staff can record meals');
   const studentIds = [...new Set(dto.studentIds)];
   if (!studentIds.length) throw new BadRequestException('Select at least one student');
   const students = await this.prisma.user.findMany({ where: { id: { in: studentIds }, messId: actor.messId, role: UserRole.STUDENT, isActive: true }, select: { id: true } });

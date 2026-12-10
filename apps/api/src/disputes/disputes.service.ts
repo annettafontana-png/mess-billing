@@ -44,8 +44,7 @@ export class DisputesService {
         include: { mealEntry: { select: { id: true, type: true, serviceDate: true, basePrice: true, mealTaken: true, addOns: true } } },
         orderBy: { createdAt: 'desc' },
       });
-    }
-    if (![UserRole.MESS_MANAGER, UserRole.STAFF].includes(actor.role as UserRole)) throw new ForbiddenException('Mess staff account required');
+    }if (actor.role !== UserRole.MESS_MANAGER && actor.role !== UserRole.STAFF)
     return this.prisma.mealDispute.findMany({
       where: { mealEntry: { messId: actor.messId } },
       include: {

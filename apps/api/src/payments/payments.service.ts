@@ -16,7 +16,9 @@ export class PaymentsService {
     return actor.messId;
   }
   async getSetup(actor: AuthUser) {
-    if (!actor.messId || ![UserRole.MESS_MANAGER, UserRole.STAFF, UserRole.STUDENT].includes(actor.role)) throw new ForbiddenException('Mess account required');
+    if (!actor.messId || actor.role !== UserRole.MESS_MANAGER &&
+actor.role !== UserRole.STAFF &&
+actor.role !== UserRole.STUDENT) throw new ForbiddenException('Mess account required');
     return this.prisma.messPaymentSetup.findUnique({ where: { messId: actor.messId } });
   }
   async saveSetup(actor: AuthUser, dto: PaymentSetupDto) {
@@ -39,7 +41,8 @@ export class PaymentsService {
     const messId = this.student(actor);
     const bill = await this.prisma.bill.findFirst({ where: { id: billId, messId, studentId: actor.userId } });
     if (!bill) throw new NotFoundException('Bill not found');
-    if (![BillStatus.ISSUED, BillStatus.PARTIALLY_PAID].includes(bill.status)) throw new BadRequestException('Only issued unpaid bills can receive payment submissions');
+    if (bill.status !== BillStatus.ISSUED &&
+bill.status !== BillStatus.PARTIALLY_PAID) throw new BadRequestException('Only issued unpaid bills can receive payment submissions');
     if (new Prisma.Decimal(dto.amount).lessThan(bill.totalAmount)) throw new BadRequestException('This version supports full bill payment only. Enter the exact bill total.');
     if (new Prisma.Decimal(dto.amount).greaterThan(bill.totalAmount)) throw new BadRequestException('Payment amount cannot exceed the bill total');
     const pending = await this.prisma.studentPaymentSubmission.findFirst({ where: { billId, studentId: actor.userId, status: PaymentSubmissionStatus.PENDING } });
