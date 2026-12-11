@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import './pricing.css';
+import { ManagerNav, Notice, PageHead, StatusBadge } from '@/components/ui';
 
 type MealType = 'BREAKFAST' | 'LUNCH' | 'DINNER';
 type Rate = { id?: string; type: MealType; unitPrice: string | number; isActive?: boolean };
@@ -85,23 +85,39 @@ export default function PricingPage() {
     finally{setBusy(false);}
   }
 
-  return <main className="pricing-shell">
-    <header className="pricing-header"><a href="/">← MessFlow</a><nav><a href="/attendance">Attendance</a><a href="/students">Students</a><span>Pricing &amp; add-ons</span></nav></header>
-    <section className="pricing-main">
-      <p className="eyebrow">CONTRACTOR SETTINGS</p><h1>Meal rates &amp; add-ons</h1>
-      <p className="muted">You control your mess prices. Changes apply only to your mess and are used for future meal records.</p>
-      {canEdit?<><section className="pricing-card"><div className="section-title"><div><h2>Base meal rates</h2><p>Set your own price for each meal session in ₹.</p></div><span>Per student · per meal</span></div>
-        <div className="rate-grid">{mealTypes.map(item=><label key={item.type}><span>{item.label}</span><small>{item.detail}</small><div className="price-input"><b>₹</b><input type="number" min="0.01" step="0.01" value={rates[item.type]} onChange={e=>changeRate(item.type,e.target.value)} placeholder="e.g. 35"/></div></label>)}</div>
-        <button disabled={busy} onClick={saveRates}>{busy?'Saving…':'Save meal rates'}</button>
+  return <main className="container page">
+    <ManagerNav active="/pricing" />
+    <PageHead eyebrow="Contractor settings" title="Meal rates & add-ons" lede="You control your mess prices. Changes apply only to your mess and are used for future meal records." />
+    {error && <div style={{ marginBottom: 14 }}><Notice tone="bad">{error}</Notice></div>}
+    {message && <div style={{ marginBottom: 14 }}><Notice tone="ok">{message}</Notice></div>}
+    {canEdit ? <div className="stack">
+      <section className="card stack-sm">
+        <div className="card-head"><div><h2>Base meal rates</h2><p className="muted">Set your own price for each meal session in ₹.</p></div><span className="badge badge-neutral">Per student · per meal</span></div>
+        <div className="grid grid-sm">{mealTypes.map(item => <div className="field" key={item.type}>
+          <label htmlFor={`rate-${item.type}`}>{item.label} <small>· {item.detail}</small></label>
+          <div className="price-input"><b>₹</b><input id={`rate-${item.type}`} type="number" min="0.01" step="0.01" value={rates[item.type]} onChange={e => changeRate(item.type, e.target.value)} placeholder="e.g. 35" /></div>
+        </div>)}</div>
+        <div><button className="btn btn-primary" disabled={busy} onClick={saveRates}>{busy ? 'Saving…' : 'Save meal rates'}</button></div>
       </section>
-      <section className="pricing-card"><div className="section-title"><div><h2>Extra items / add-ons</h2><p>Create items such as paneer, curd, extra roti or special meals.</p></div><span>Optional charges</span></div>
-        <div className="addon-create"><label>Item name<input value={newName} onChange={e=>setNewName(e.target.value)} placeholder="e.g. Extra paneer"/></label><label>Price (₹)<input type="number" min="0.01" step="0.01" value={newPrice} onChange={e=>setNewPrice(e.target.value)} placeholder="40"/></label><button disabled={busy||!newName.trim()||!newPrice.trim()} onClick={createAddOn}>Add item</button></div>
-        <div className="addon-list">{addOns.map(item=><article className={!item.isActive?'addon-inactive':''} key={item.id}><div className="addon-fields"><label>Item name<input value={editing[item.id]?.name??item.name} onChange={e=>setEditing(old=>({...old,[item.id]:{...old[item.id],name:e.target.value}}))}/></label><label>Price (₹)<input type="number" min="0.01" step="0.01" value={editing[item.id]?.price??String(item.price)} onChange={e=>setEditing(old=>({...old,[item.id]:{...old[item.id],price:e.target.value}}))}/></label></div><div className="addon-actions"><span>{item.isActive?'Active':'Inactive'}</span><button className="secondary" disabled={busy} onClick={()=>saveAddOn(item.id)}>Save changes</button><button className="text-button" disabled={busy} onClick={()=>toggleAddOn(item)}>{item.isActive?'Deactivate':'Activate'}</button></div></article>)}
-          {!addOns.length&&<p className="empty-addons">No add-ons yet. Add the extras your mess offers.</p>}
+
+      <section className="card stack-sm">
+        <div className="card-head"><div><h2>Extra items / add-ons</h2><p className="muted">Create items such as paneer, sweet, curd, extra roti or special meals.</p></div><span className="badge badge-neutral">Optional charges</span></div>
+        <div className="form-grid">
+          <div className="field"><label htmlFor="ao-name">Item name</label><input id="ao-name" value={newName} onChange={e => setNewName(e.target.value)} placeholder="e.g. Extra paneer" /></div>
+          <div className="field"><label htmlFor="ao-price">Price (₹)</label><div className="price-input"><b>₹</b><input id="ao-price" type="number" min="0.01" step="0.01" value={newPrice} onChange={e => setNewPrice(e.target.value)} placeholder="40" /></div></div>
+          <div><button className="btn btn-primary" disabled={busy || !newName.trim() || !newPrice.trim()} onClick={createAddOn}>Add item</button></div>
         </div>
-      </section></>:<p className="permission-note">You can view pricing, but only the mess contractor/manager can change it.</p>}
-      {message&&<p className="success" role="status">{message}</p>}{error&&<p className="error" role="alert">{error}</p>}
-      <p className="pricing-footnote">Price changes affect new attendance records only. Previously recorded meals keep their original saved prices.</p>
-    </section>
+        <hr className="sep" />
+        <div className="list">{addOns.map(item => <div className="list-row" key={item.id} style={item.isActive ? undefined : { opacity: .7 }}>
+          <div className="form-grid" style={{ flex: 1, minWidth: 260 }}>
+            <div className="field"><label htmlFor={`an-${item.id}`}>Item name</label><input id={`an-${item.id}`} value={editing[item.id]?.name ?? item.name} onChange={e => setEditing(old => ({ ...old, [item.id]: { ...old[item.id], name: e.target.value } }))} /></div>
+            <div className="field"><label htmlFor={`ap-${item.id}`}>Price (₹)</label><input id={`ap-${item.id}`} type="number" min="0.01" step="0.01" value={editing[item.id]?.price ?? String(item.price)} onChange={e => setEditing(old => ({ ...old, [item.id]: { ...old[item.id], price: e.target.value } }))} /></div>
+          </div>
+          <div className="row"><span className={item.isActive ? 'badge badge-ok' : 'badge badge-neutral'}>{item.isActive ? 'Active' : 'Inactive'}</span><button className="btn btn-ghost btn-sm" disabled={busy} onClick={() => saveAddOn(item.id)}>Save changes</button><button className="link-btn" disabled={busy} onClick={() => toggleAddOn(item)}>{item.isActive ? 'Deactivate' : 'Activate'}</button></div>
+        </div>)}</div>
+        {!addOns.length && <p className="empty">No add-ons yet. Add the extras your mess offers.</p>}
+      </section>
+    </div> : <Notice tone="info">You can view pricing, but only the mess contractor/manager can change it.</Notice>}
+    <p className="small muted" style={{ marginTop: 16 }}>Price changes affect new attendance records only. Previously recorded meals keep their original saved prices.</p>
   </main>;
 }
