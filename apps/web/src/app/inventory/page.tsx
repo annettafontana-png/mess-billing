@@ -1,6 +1,7 @@
 'use client';
 
 import { FormEvent, useCallback, useEffect, useState } from 'react';
+import { ManagerNav, Modal, Notice, PageHead } from '@/components/ui';
 
 const API = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000/api';
 type StockItem = {
@@ -67,22 +68,25 @@ export default function InventoryPage() {
     });
   }
 
+  const [editingItem, setEditingItem] = useState<StockItem | null>(null);
+  const [draft, setDraft] = useState({ name: '', unit: '', minimum: '' });
   function editItem(item: StockItem) {
-    const nextName = window.prompt('Stock item name', item.name);
-    if (nextName === null) return;
-    const nextUnit = window.prompt('Unit (kg, litre, pieces...)', item.unit);
-    if (nextUnit === null) return;
-    const nextMinimum = window.prompt('Low-stock threshold', String(Number(item.minimumQuantity)));
-    if (nextMinimum === null) return;
-    const parsedMinimum = Number(nextMinimum);
-    if (!nextName.trim() || !nextUnit.trim() || !Number.isFinite(parsedMinimum) || parsedMinimum < 0) {
+    setEditingItem(item);
+    setDraft({ name: item.name, unit: item.unit, minimum: String(Number(item.minimumQuantity)) });
+  }
+  function saveEdit() {
+    if (!editingItem) return;
+    const parsedMinimum = Number(draft.minimum);
+    if (!draft.name.trim() || !draft.unit.trim() || !Number.isFinite(parsedMinimum) || parsedMinimum < 0) {
       setError('Enter a valid name, unit and non-negative threshold.');
       return;
     }
+    const item = editingItem;
     return run(async () => {
       await request('/inventory/' + item.id, { method: 'PATCH', body: JSON.stringify({
-        name: nextName.trim(), unit: nextUnit.trim(), minimumQuantity: parsedMinimum,
+        name: draft.name.trim(), unit: draft.unit.trim(), minimumQuantity: parsedMinimum,
       }) });
+      setEditingItem(null);
       setMessage('Stock item details updated.');
       await load();
     });
@@ -100,63 +104,61 @@ export default function InventoryPage() {
     });
   }
 
-  const card = { border: '1px solid #e2e8f0', borderRadius: 12, padding: 16, background: '#fff' } as const;
-  const field = { display: 'block', width: '100%', padding: 10, border: '1px solid #cbd5e1', borderRadius: 8, marginTop: 5 } as const;
-  const button = { padding: '9px 13px', border: '1px solid #cbd5e1', borderRadius: 8, background: '#f8fafc', cursor: 'pointer' } as const;
+  const manager = role === 'MESS_MANAGER';
+  return <main className="container page">
+    <ManagerNav active="/inventory" />
+    <PageHead eyebrow="Kitchen" title="Inventory & stock" lede="Only the mess contractor can add stock items and adjust their quantities. Staff and students cannot access inventory management." />
+    <div className="stack">
+      {error && <Notice tone="bad">{error}</Notice>}
+      {message && <Notice tone="ok">{message}</Notice>}
 
-  return <main style={{ maxWidth: 1100, margin: '28px auto', padding: 20, color: '#172438' }}>
-    <a href="/">← MessFlow</a>
-    <h1>Inventory &amp; stock</h1>
-    <p>Only the mess contractor can add stock items and adjust their quantities. Staff and students cannot access inventory management.</p>
-    {error && <p role="alert" style={{ color: '#b42318' }}>{error}</p>}
-    {message && <p role="status" style={{ color: '#067647' }}>{message}</p>}
+      {manager && <form onSubmit={createItem} className="card stack-sm">
+        <h2>Add stock item</h2>
+        <div className="form-grid">
+          <div className="field"><label htmlFor="in-name">Item name</label><input id="in-name" required maxLength={100} value={name} onChange={e => setName(e.target.value)} placeholder="Rice" /></div>
+          <div className="field"><label htmlFor="in-unit">Unit</label><input id="in-unit" required maxLength={24} value={unit} onChange={e => setUnit(e.target.value)} placeholder="kg / litre / pieces" /></div>
+          <div className="field"><label htmlFor="in-qty">Opening quantity</label><input id="in-qty" required type="number" min="0" step="0.001" value={quantity} onChange={e => setQuantity(e.target.value)} /></div>
+          <div className="field"><label htmlFor="in-min">Low-stock threshold</label><input id="in-min" required type="number" min="0" step="0.001" value={minimum} onChange={e => setMinimum(e.target.value)} /></div>
+        </div>
+        <div><button className="btn btn-primary" disabled={busy}>Add item</button></div>
+      </form>}
 
-    {role === 'MESS_MANAGER' && <form onSubmit={createItem} style={{ ...card, margin: '18px 0' }}>
-      <h2 style={{ marginTop: 0 }}>Add stock item</h2>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(150px,1fr))', gap: 12 }}>
-        <label>Item name<input required maxLength={100} value={name} onChange={e => setName(e.target.value)} placeholder="Rice" style={field} /></label>
-        <label>Unit<input required maxLength={24} value={unit} onChange={e => setUnit(e.target.value)} placeholder="kg / litre / pieces" style={field} /></label>
-        <label>Opening quantity<input required type="number" min="0" step="0.001" value={quantity} onChange={e => setQuantity(e.target.value)} style={field} /></label>
-        <label>Low-stock threshold<input required type="number" min="0" step="0.001" value={minimum} onChange={e => setMinimum(e.target.value)} style={field} /></label>
-      </div>
-      <button disabled={busy} style={{ ...button, marginTop: 12 }}>Add item</button>
-    </form>}
+      <section className="stack-sm">
+        <h2>Current stock <span className="muted small" style={{ fontFamily: 'var(--font-body)', fontWeight: 400 }}>· {items.length} items · {items.filter(i => i.isLowStock).length} low</span></h2>
+        <div className="grid">
+          {items.map(item => <article key={item.id} className="card stack-sm">
+            <div className="row row-between"><b>{item.name}</b><span className={item.isLowStock ? 'badge badge-warn' : 'badge badge-ok'}>{item.isLowStock ? 'Low stock' : 'Healthy'}</span></div>
+            <p className="stat-value num">{Number(item.quantity).toLocaleString('en-IN')} <small className="muted" style={{ fontSize: '.9rem', fontFamily: 'var(--font-body)' }}>{item.unit}</small></p>
+            <p className="small muted">Minimum level: {Number(item.minimumQuantity).toLocaleString('en-IN')} {item.unit}</p>
+            {manager && <div><button className="btn btn-ghost btn-sm" disabled={busy} onClick={() => editItem(item)}>Edit item details</button></div>}
+            {manager && <div className="stack-sm" style={{ borderTop: '1px solid var(--line)', paddingTop: 12 }}>
+              <div className="field"><label htmlFor={`adj-${item.id}`}>Weight adjustment</label><input id={`adj-${item.id}`} type="number" required step="0.001" value={movementQty[item.id] || ''} onChange={e => setMovementQty(v => ({ ...v, [item.id]: e.target.value }))} placeholder="Use + to add, − to reduce" /></div>
+              <div><button className="btn btn-primary btn-sm" disabled={busy || !movementQty[item.id] || Number(movementQty[item.id]) === 0} onClick={() => recordMovement(item)}>Save adjustment</button></div>
+            </div>}
+          </article>)}
+        </div>
+        {!items.length && <p className="empty">No stock items yet. The mess contractor can add the first item above.</p>}
+      </section>
 
-    <section style={{ margin: '20px 0' }}>
-      <h2>Current stock <span style={{ fontSize: 14, fontWeight: 400 }}>· {items.length} items · {items.filter(i => i.isLowStock).length} low</span></h2>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(280px,1fr))', gap: 12 }}>
-        {items.map(item => <article key={item.id} style={card}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
-            <b>{item.name}</b>
-            <span style={{ color: item.isLowStock ? '#b54708' : '#067647', fontWeight: 600 }}>{item.isLowStock ? 'Low stock' : 'Healthy'}</span>
-          </div>
-          <p style={{ fontSize: 24, fontWeight: 700, margin: '10px 0 2px' }}>{Number(item.quantity).toLocaleString('en-IN')} <small style={{ fontSize: 13 }}>{item.unit}</small></p>
-          <small>Minimum level: {Number(item.minimumQuantity).toLocaleString('en-IN')} {item.unit}</small>
-          {role === 'MESS_MANAGER' && <div><button disabled={busy} onClick={() => editItem(item)} style={{ ...button, marginTop: 8 }}>Edit item details</button></div>}
-          {role === 'MESS_MANAGER' && <div style={{ borderTop: '1px solid #eee', marginTop: 12, paddingTop: 12 }}>
-            <label>Weight adjustment<input type="number" required step="0.001" value={movementQty[item.id] || ''} onChange={e => setMovementQty(v => ({ ...v, [item.id]: e.target.value }))} placeholder="Use + to add, − to reduce" style={field} /></label>
-            <button disabled={busy || !movementQty[item.id] || Number(movementQty[item.id]) === 0} onClick={() => recordMovement(item)} style={{ ...button, marginTop: 10 }}>Save adjustment</button>
-          </div>}
-        </article>)}
-      </div>
-      {!items.length && <p>No stock items yet. The mess contractor can add the first item above.</p>}
-    </section>
-
-    {role === 'MESS_MANAGER' && <section style={{ ...card, marginTop: 24 }}>
-      <h2 style={{ marginTop: 0 }}>Recent stock movements</h2>
-      <div style={{ overflowX: 'auto' }}>
-        <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
-          <thead><tr>{['Date','Item','Adjustment','Change','Note'].map(label => <th key={label} style={{ padding: 9, borderBottom: '1px solid #ddd' }}>{label}</th>)}</tr></thead>
+      {manager && <section className="card stack-sm">
+        <h2>Recent stock movements</h2>
+        {movements.length ? <div className="table-wrap"><table><thead><tr>{['Date', 'Item', 'Adjustment', 'Change', 'Note'].map(label => <th key={label}>{label}</th>)}</tr></thead>
           <tbody>{movements.map(m => <tr key={m.id}>
-            <td style={{ padding: 9, borderBottom: '1px solid #eee' }}>{new Date(m.createdAt).toLocaleString('en-IN')}</td>
-            <td style={{ padding: 9, borderBottom: '1px solid #eee' }}>{m.stockItem.name}</td>
-            <td style={{ padding: 9, borderBottom: '1px solid #eee' }}>{m.type === 'ADJUSTMENT' ? 'Adjustment' : m.type}</td>
-            <td style={{ padding: 9, borderBottom: '1px solid #eee' }}>{(m.type === 'CONSUMPTION' ? -Number(m.quantity) : Number(m.quantity)).toLocaleString('en-IN')} {m.stockItem.unit}</td>
-            <td style={{ padding: 9, borderBottom: '1px solid #eee' }}>{m.note || '—'}</td>
-          </tr>)}</tbody>
-        </table>
-      </div>
-      {!movements.length && <p>No movements recorded yet.</p>}
-    </section>}
+            <td>{new Date(m.createdAt).toLocaleString('en-IN')}</td><td>{m.stockItem.name}</td>
+            <td>{m.type === 'ADJUSTMENT' ? 'Adjustment' : m.type}</td>
+            <td className="num">{(m.type === 'CONSUMPTION' ? -Number(m.quantity) : Number(m.quantity)).toLocaleString('en-IN')} {m.stockItem.unit}</td>
+            <td>{m.note || '—'}</td>
+          </tr>)}</tbody></table></div> : <p className="empty">No movements recorded yet.</p>}
+      </section>}
+    </div>
+
+    <Modal open={!!editingItem} title={`Edit ${editingItem?.name ?? 'item'}`} onClose={() => setEditingItem(null)} footer={<>
+      <button className="btn btn-ghost" onClick={() => setEditingItem(null)}>Cancel</button>
+      <button className="btn btn-primary" disabled={busy} onClick={saveEdit}>Save changes</button>
+    </>}>
+      <div className="field"><label htmlFor="ei-name">Stock item name</label><input id="ei-name" value={draft.name} onChange={e => setDraft({ ...draft, name: e.target.value })} /></div>
+      <div className="field"><label htmlFor="ei-unit">Unit (kg, litre, pieces…)</label><input id="ei-unit" value={draft.unit} onChange={e => setDraft({ ...draft, unit: e.target.value })} /></div>
+      <div className="field"><label htmlFor="ei-min">Low-stock threshold</label><input id="ei-min" type="number" min="0" step="0.001" value={draft.minimum} onChange={e => setDraft({ ...draft, minimum: e.target.value })} /></div>
+    </Modal>
   </main>;
 }
