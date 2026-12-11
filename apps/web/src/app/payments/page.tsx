@@ -1,5 +1,6 @@
 'use client';
 import {useCallback,useEffect,useState} from 'react';
+import { ManagerNav, Notice, PageHead, StatusBadge } from '@/components/ui';
 const API=process.env.NEXT_PUBLIC_API_URL??'http://localhost:4000/api';
 type Setup={method:'UPI_QR'|'SBI_COLLECT'|'OTHER_MANUAL'|'GATEWAY_LATER';upiId?:string|null;qrImageUrl?:string|null;institutionName?:string|null;instructions?:string|null};
 export default function PaymentsPage(){
@@ -12,5 +13,42 @@ export default function PaymentsPage(){
  const save=()=>run(async()=>{await request('/payments/setup',{method:'PUT',body:JSON.stringify(setup)});setMessage('Payment instructions saved for this mess.');await load();});
  const review=(id:string,decision:'APPROVED'|'REJECTED')=>run(async()=>{await request('/payments/submissions/'+id+'/review',{method:'PATCH',body:JSON.stringify({decision,reviewNote:notes[id]||''})});setMessage(decision==='APPROVED'?'Payment verified; bill marked paid.':'Payment submission rejected.');await load();});
  const set=(key:keyof Setup,value:string)=>setSetup(s=>({...s,[key]:value}));
- return <main style={{maxWidth:1000,margin:'32px auto',padding:20,color:'#172438'}}><a href="/">← MessFlow</a><h1>Payments &amp; collection</h1><p>Configure collection separately for this mess. Student payment claims are manual and must be checked against your bank/UPI/SBI Collect records before approval.</p><section style={{border:'1px solid #ddd',borderRadius:12,padding:18,margin:'18px 0'}}><h2>Student payment instructions</h2><label style={{display:'block',margin:'12px 0'}}>Collection method<select value={setup.method} onChange={e=>set('method',e.target.value)} style={{display:'block',padding:10,width:'100%',marginTop:5}}><option value="UPI_QR">UPI QR / UPI ID</option><option value="SBI_COLLECT">SBI Collect portal</option><option value="OTHER_MANUAL">Other manual payment</option><option value="GATEWAY_LATER">Payment gateway (later)</option></select></label>{setup.method==='UPI_QR'&&<><label style={{display:'block',margin:'12px 0'}}>UPI ID<input value={setup.upiId||''} onChange={e=>set('upiId',e.target.value)} placeholder="messname@upi" style={{display:'block',padding:10,width:'100%',marginTop:5}}/></label><label style={{display:'block',margin:'12px 0'}}>QR image URL<input value={setup.qrImageUrl||''} onChange={e=>set('qrImageUrl',e.target.value)} placeholder="https://..." style={{display:'block',padding:10,width:'100%',marginTop:5}}/></label></>}{setup.method==='SBI_COLLECT'&&<><label style={{display:'block',margin:'12px 0'}}>Educational institute / payee name<input value={setup.institutionName||''} onChange={e=>set('institutionName',e.target.value)} placeholder="Exact name shown in SBI Collect" style={{display:'block',padding:10,width:'100%',marginTop:5}}/></label><p>Enter clear instructions for students to open SBI Collect, select the correct educational institution and payment category, and retain the receipt/reference number. MessFlow does not connect to or reconcile SBI Collect automatically.</p></>}{setup.method!=='GATEWAY_LATER'&&<label style={{display:'block',margin:'12px 0'}}>Instructions for students<textarea rows={4} value={setup.instructions||''} onChange={e=>set('instructions',e.target.value)} placeholder="Explain the steps and what reference number the student must submit." style={{display:'block',padding:10,width:'100%',marginTop:5}}/></label>}<button disabled={busy} onClick={save} style={{padding:'10px 16px'}}>Save payment setup</button></section><section style={{border:'1px solid #ddd',borderRadius:12,padding:18}}><h2>Student payment submissions</h2><p>Approve only after independently confirming the payment has reached the correct account.</p>{rows.map(p=><article key={p.id} style={{borderTop:'1px solid #eee',padding:'14px 0'}}><div style={{display:'flex',justifyContent:'space-between',gap:10,flexWrap:'wrap'}}><b>{p.student.name} · {p.student.rollNumber||'No roll number'}</b><b>{p.status}</b></div><p>{new Date(p.bill.periodYear,p.bill.periodMonth-1).toLocaleString('en-IN',{month:'long',year:'numeric'})} bill · ₹{Number(p.amount).toFixed(2)} · Reference: <b>{p.reference}</b></p><p>Student note: {p.note||'—'}</p>{p.reviewNote&&<p>Review note: {p.reviewNote}</p>}{p.status==='PENDING'&&<><textarea rows={2} placeholder="Optional note to student" value={notes[p.id]||''} onChange={e=>setNotes(n=>({...n,[p.id]:e.target.value}))} style={{width:'100%',padding:8}}/><div style={{display:'flex',gap:8,marginTop:8}}><button disabled={busy} onClick={()=>review(p.id,'APPROVED')} style={{padding:'8px 12px'}}>Verify &amp; mark paid</button><button disabled={busy} onClick={()=>review(p.id,'REJECTED')} style={{padding:'8px 12px'}}>Reject</button></div></>}</article>)}{!rows.length&&<p>No payment submissions yet.</p>}</section>{error&&<p role="alert" style={{color:'#b42318'}}>{error}</p>}{message&&<p role="status">{message}</p>}</main>;
+ return <main className="container page">
+  <ManagerNav active="/payments" />
+  <PageHead eyebrow="Collection" title="Payments & collection" lede="Configure collection separately for this mess. Student payment claims are manual and must be checked against your bank, UPI or SBI Collect records before approval." />
+  <div className="stack">
+   <section className="card stack-sm">
+    <h2>Student payment instructions</h2>
+    <div className="field"><label htmlFor="pm-method">Collection method</label><select id="pm-method" value={setup.method} onChange={e => set('method', e.target.value)}><option value="UPI_QR">UPI QR / UPI ID</option><option value="SBI_COLLECT">SBI Collect portal</option><option value="OTHER_MANUAL">Other manual payment</option><option value="GATEWAY_LATER">Payment gateway (later)</option></select></div>
+    {setup.method === 'UPI_QR' && <div className="form-grid">
+     <div className="field"><label htmlFor="pm-upi">UPI ID</label><input id="pm-upi" value={setup.upiId || ''} onChange={e => set('upiId', e.target.value)} placeholder="messname@upi" /></div>
+     <div className="field"><label htmlFor="pm-qr">QR image URL</label><input id="pm-qr" value={setup.qrImageUrl || ''} onChange={e => set('qrImageUrl', e.target.value)} placeholder="https://…" /></div>
+    </div>}
+    {setup.method === 'SBI_COLLECT' && <>
+     <div className="field"><label htmlFor="pm-inst">Educational institute / payee name</label><input id="pm-inst" value={setup.institutionName || ''} onChange={e => set('institutionName', e.target.value)} placeholder="Exact name shown in SBI Collect" /></div>
+     <p className="small muted">Enter clear instructions for students to open SBI Collect, select the correct educational institution and payment category, and keep the receipt or reference number. This app does not connect to or reconcile SBI Collect automatically.</p>
+    </>}
+    {setup.method !== 'GATEWAY_LATER' && <div className="field"><label htmlFor="pm-ins">Instructions for students</label><textarea id="pm-ins" rows={4} value={setup.instructions || ''} onChange={e => set('instructions', e.target.value)} placeholder="Explain the steps and what reference number the student must submit." /></div>}
+    <div><button className="btn btn-primary" disabled={busy} onClick={save}>Save payment setup</button></div>
+   </section>
+
+   <section className="card stack-sm">
+    <div className="card-head"><div><h2>Student payment submissions</h2><p className="muted">Approve only after independently confirming the payment has reached the correct account.</p></div></div>
+    <div className="list">{rows.map(p => <article key={p.id} className="list-row" style={{ alignItems: 'flex-start' }}>
+     <div className="stack-sm" style={{ flex: 1, minWidth: 260 }}>
+      <div className="row row-between"><b>{p.student.name} · {p.student.rollNumber || 'No roll number'}</b><StatusBadge status={p.status} /></div>
+      <p>{new Date(p.bill.periodYear, p.bill.periodMonth - 1).toLocaleString('en-IN', { month: 'long', year: 'numeric' })} bill · <b className="num">₹{Number(p.amount).toFixed(2)}</b> · Reference: <b>{p.reference}</b></p>
+      <p className="small muted">Student note: {p.note || '—'}</p>
+      {p.reviewNote && <p className="small">Review note: {p.reviewNote}</p>}
+      {p.status === 'PENDING' && <>
+       <div className="field"><label htmlFor={`pn-${p.id}`} className="sr-only">Note to student</label><textarea id={`pn-${p.id}`} rows={2} placeholder="Optional note to student" value={notes[p.id] || ''} onChange={e => setNotes(n => ({ ...n, [p.id]: e.target.value }))} /></div>
+       <div className="row"><button className="btn btn-primary btn-sm" disabled={busy} onClick={() => review(p.id, 'APPROVED')}>Verify &amp; mark paid</button><button className="btn btn-danger btn-sm" disabled={busy} onClick={() => review(p.id, 'REJECTED')}>Reject</button></div>
+      </>}
+     </div>
+    </article>)}</div>
+    {!rows.length && <p className="empty">No payment submissions yet.</p>}
+   </section>
+   {error && <Notice tone="bad">{error}</Notice>}{message && <Notice tone="ok">{message}</Notice>}
+  </div>
+ </main>;
 }
