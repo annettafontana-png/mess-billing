@@ -2,10 +2,12 @@ import { BadRequestException, ConflictException, ForbiddenException, Injectable,
 import { BillStatus, MealStatus, Prisma, UserRole } from '@prisma/client';
 import { AuthUser } from '../auth/auth.types';
 import { PrismaService } from '../prisma.service';
+import { FinesService } from '../fines/fines.service';
+import { computeDueAt } from '../fines/fine.calc';
 import { BillingChargeDto, BillingGenerateDto, BillingPeriodDto } from './billing.dto';
 @Injectable()
 export class BillingService {
- constructor(private readonly prisma:PrismaService){}
+ constructor(private readonly prisma:PrismaService,private readonly fines:FinesService){}
  private manager(actor:AuthUser){if(!actor.messId||actor.role!==UserRole.MESS_MANAGER)throw new ForbiddenException('Only the mess manager can generate and issue bills');return actor.messId;}
  private range(p:BillingPeriodDto){if(!p.year||!p.month)throw new BadRequestException('Select a billing year and month');return {start:new Date(Date.UTC(p.year,p.month-1,1)),end:new Date(Date.UTC(p.year,p.month,1))};}
  async charges(actor:AuthUser){return this.prisma.messBillingCharge.findMany({where:{messId:this.manager(actor)},orderBy:{createdAt:'asc'}});}
@@ -46,6 +48,6 @@ export class BillingService {
   await this.prisma.auditLog.create({data:{messId,actorId:actor.userId,action:'MONTHLY_BILLS_GENERATED',entityType:'Bill',entityId:p.year+'-'+String(p.month).padStart(2,'0'),metadata:{created,skippedExisting:existingIds.size,periodYear:p.year,periodMonth:p.month,includeAdditionalCharges}}});
   return {created,skippedExisting:existingIds.size,includeAdditionalCharges,period:{year:p.year,month:p.month}};
  }
- list(actor:AuthUser,p?:BillingPeriodDto){const messId=this.manager(actor);return this.prisma.bill.findMany({where:{messId,...(p?.year&&p?.month?{periodYear:p.year,periodMonth:p.month}:{})},include:{student:{select:{id:true,name:true,rollNumber:true,roomNumber:true}},_count:{select:{lines:true}}},orderBy:[{periodYear:'desc'},{periodMonth:'desc'},{student:{name:'asc'}}]});}
- async issue(actor:AuthUser,id:string){const messId=this.manager(actor);const bill=await this.prisma.bill.findFirst({where:{id,messId}});if(!bill)throw new NotFoundException('Bill not found in this mess');if(bill.status!==BillStatus.DRAFT)throw new ConflictException('Only draft bills can be issued');return this.prisma.bill.update({where:{id},data:{status:BillStatus.ISSUED,issuedAt:new Date()},include:{student:{select:{name:true,rollNumber:true}}}});}
+ async list(actor:AuthUser,p?:BillingPeriodDto){const messId=this.manager(actor);const policy=await this.fines.policyForMess(messId);const bills=await this.prisma.bill.findMany({where:{messId,...(p?.year&&p?.month?{periodYear:p.year,periodMonth:p.month}:{})},include:{student:{select:{id:true,name:true,rollNumber:true,roomNumber:true}},_count:{select:{lines:true}}},orderBy:[{periodYear:'desc'},{periodMonth:'desc'},{student:{name:'asc'}}]});return bills.map(b=>({...b,fine:this.fines.describe(b,policy)}));}
+ async issue(actor:AuthUser,id:string){const messId=this.manager(actor);const bill=await this.prisma.bill.findFirst({where:{id,messId}});if(!bill)throw new NotFoundException('Bill not found in this mess');if(bill.status!==BillStatus.DRAFT)throw new ConflictException('Only draft bills can be issued');const policy=await this.fines.policyForMess(messId);const issuedAt=new Date();return this.prisma.bill.update({where:{id},data:{status:BillStatus.ISSUED,issuedAt,dueAt:computeDueAt(issuedAt,policy.graceDay)},include:{student:{select:{name:true,rollNumber:true}}}});}
 }

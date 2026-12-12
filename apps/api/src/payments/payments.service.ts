@@ -2,11 +2,12 @@ import { BadRequestException, ConflictException, ForbiddenException, Injectable,
 import { BillStatus, CollectionMethod, PaymentSubmissionStatus, Prisma, UserRole } from '@prisma/client';
 import { AuthUser } from '../auth/auth.types';
 import { PrismaService } from '../prisma.service';
+import { FinesService } from '../fines/fines.service';
 import { PaymentSetupDto, ReviewStudentPaymentDto, SubmitStudentPaymentDto } from './payments.dto';
 
 @Injectable()
 export class PaymentsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly prisma: PrismaService, private readonly fines: FinesService) {}
   private manager(actor: AuthUser) {
     if (!actor.messId || actor.role !== UserRole.MESS_MANAGER) throw new ForbiddenException('Only the mess manager can manage payment collection');
     return actor.messId;
@@ -43,13 +44,16 @@ actor.role !== UserRole.STUDENT) throw new ForbiddenException('Mess account requ
     if (!bill) throw new NotFoundException('Bill not found');
     if (bill.status !== BillStatus.ISSUED &&
 bill.status !== BillStatus.PARTIALLY_PAID) throw new BadRequestException('Only issued unpaid bills can receive payment submissions');
-    if (new Prisma.Decimal(dto.amount).lessThan(bill.totalAmount)) throw new BadRequestException('This version supports full bill payment only. Enter the exact bill total.');
-    if (new Prisma.Decimal(dto.amount).greaterThan(bill.totalAmount)) throw new BadRequestException('Payment amount cannot exceed the bill total');
+    const policy = await this.fines.policyForMess(messId);
+    const due = this.fines.describe(bill, policy);
+    const amountDue = new Prisma.Decimal(due.amountDue);
+    if (new Prisma.Decimal(dto.amount).lessThan(amountDue)) throw new BadRequestException('This version supports full bill payment only. Enter the exact amount due: ' + due.amountDue.toFixed(2) + (due.fine > 0 ? ' (bill ' + due.totalAmount.toFixed(2) + ' + late fine ' + due.fine.toFixed(2) + ')' : ''));
+    if (new Prisma.Decimal(dto.amount).greaterThan(amountDue)) throw new BadRequestException('Payment amount cannot exceed the amount due: ' + due.amountDue.toFixed(2));
     const pending = await this.prisma.studentPaymentSubmission.findFirst({ where: { billId, studentId: actor.userId, status: PaymentSubmissionStatus.PENDING } });
     if (pending) throw new ConflictException('A payment submission is already awaiting contractor review');
     return this.prisma.$transaction(async tx => {
       const submission = await tx.studentPaymentSubmission.create({
-        data: { messId, billId, studentId: actor.userId, amount: new Prisma.Decimal(dto.amount), reference: dto.reference.trim(), note: dto.note?.trim() || null },
+        data: { messId, billId, studentId: actor.userId, amount: new Prisma.Decimal(dto.amount), fineAtSubmission: new Prisma.Decimal(due.fine), reference: dto.reference.trim(), note: dto.note?.trim() || null },
       });
       const managers = await tx.user.findMany({ where: { messId, role: UserRole.MESS_MANAGER, isActive: true }, select: { id: true } });
       if (managers.length) await tx.notification.createMany({ data: managers.map(manager => ({
@@ -78,12 +82,12 @@ bill.status !== BillStatus.PARTIALLY_PAID) throw new BadRequestException('Only i
     const submission = await this.prisma.studentPaymentSubmission.findFirst({ where: { id, messId }, include: { bill: true } });
     if (!submission) throw new NotFoundException('Payment submission not found');
     if (submission.status !== PaymentSubmissionStatus.PENDING) throw new ConflictException('This payment submission has already been reviewed');
-    if (dto.decision === 'APPROVED' && new Prisma.Decimal(submission.amount).lessThan(submission.bill.totalAmount)) throw new BadRequestException('Payment amount does not cover the bill total');
+    if (dto.decision === 'APPROVED' && new Prisma.Decimal(submission.amount).lessThan(new Prisma.Decimal(submission.bill.totalAmount).add(submission.fineAtSubmission))) throw new BadRequestException('Payment amount does not cover the bill total');
     return this.prisma.$transaction(async tx => {
       const changed = await tx.studentPaymentSubmission.updateMany({ where: { id, status: PaymentSubmissionStatus.PENDING }, data: { status: dto.decision, reviewedById: actor.userId, reviewedAt: new Date(), reviewNote: dto.reviewNote?.trim() || null } });
       if (changed.count !== 1) throw new ConflictException('This payment submission has already been reviewed');
       if (dto.decision === 'APPROVED') {
-        const updatedBill = await tx.bill.updateMany({ where: { id: submission.billId, messId, status: { in: [BillStatus.ISSUED, BillStatus.PARTIALLY_PAID] } }, data: { status: BillStatus.PAID } });
+        const updatedBill = await tx.bill.updateMany({ where: { id: submission.billId, messId, status: { in: [BillStatus.ISSUED, BillStatus.PARTIALLY_PAID] } }, data: { status: BillStatus.PAID, fineAmount: submission.fineAtSubmission } });
         if (updatedBill.count !== 1) throw new ConflictException('Bill is no longer awaiting payment');
       }
       const result = await tx.studentPaymentSubmission.findUniqueOrThrow({ where: { id }, include: { student: { select: { name: true } }, bill: true } });
