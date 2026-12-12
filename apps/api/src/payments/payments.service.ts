@@ -1,13 +1,16 @@
+import { randomUUID } from 'crypto';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { BillStatus, CollectionMethod, PaymentSubmissionStatus, Prisma, UserRole } from '@prisma/client';
 import { AuthUser } from '../auth/auth.types';
 import { PrismaService } from '../prisma.service';
 import { FinesService } from '../fines/fines.service';
+import { StorageService } from '../storage/storage.service';
+import { MAX_RECEIPT_BYTES, UploadedReceipt, detectReceiptType, safeDisplayName } from '../storage/receipt.util';
 import { PaymentSetupDto, ReviewStudentPaymentDto, SubmitStudentPaymentDto } from './payments.dto';
 
 @Injectable()
 export class PaymentsService {
-  constructor(private readonly prisma: PrismaService, private readonly fines: FinesService) {}
+  constructor(private readonly prisma: PrismaService, private readonly fines: FinesService, private readonly storage: StorageService) {}
   private manager(actor: AuthUser) {
     if (!actor.messId || actor.role !== UserRole.MESS_MANAGER) throw new ForbiddenException('Only the mess manager can manage payment collection');
     return actor.messId;
@@ -38,7 +41,7 @@ actor.role !== UserRole.STUDENT) throw new ForbiddenException('Mess account requ
     await this.prisma.auditLog.create({ data: { messId, actorId: actor.userId, action: 'MESS_PAYMENT_SETUP_UPDATED', entityType: 'MessPaymentSetup', entityId: saved.id, metadata: { method: dto.method } } });
     return saved;
   }
-  async submit(actor: AuthUser, billId: string, dto: SubmitStudentPaymentDto) {
+  async submit(actor: AuthUser, billId: string, dto: SubmitStudentPaymentDto, file?: UploadedReceipt) {
     const messId = this.student(actor);
     const bill = await this.prisma.bill.findFirst({ where: { id: billId, messId, studentId: actor.userId } });
     if (!bill) throw new NotFoundException('Bill not found');
@@ -51,9 +54,16 @@ bill.status !== BillStatus.PARTIALLY_PAID) throw new BadRequestException('Only i
     if (new Prisma.Decimal(dto.amount).greaterThan(amountDue)) throw new BadRequestException('Payment amount cannot exceed the amount due: ' + due.amountDue.toFixed(2));
     const pending = await this.prisma.studentPaymentSubmission.findFirst({ where: { billId, studentId: actor.userId, status: PaymentSubmissionStatus.PENDING } });
     if (pending) throw new ConflictException('A payment submission is already awaiting contractor review');
-    return this.prisma.$transaction(async tx => {
+    if (!file?.buffer?.length) throw new BadRequestException('Upload your payment receipt (JPG, PNG, WebP or PDF, up to 5 MB)');
+    if (file.size > MAX_RECEIPT_BYTES) throw new BadRequestException('Receipt must be 5 MB or smaller');
+    const kind = detectReceiptType(file.buffer);
+    if (!kind) throw new BadRequestException('Receipt must be a JPG, PNG, WebP or PDF file');
+    const receiptPath = 'receipts/' + messId + '/' + randomUUID() + '.' + kind.ext;
+    await this.storage.save(receiptPath, file.buffer);
+    try {
+    return await this.prisma.$transaction(async tx => {
       const submission = await tx.studentPaymentSubmission.create({
-        data: { messId, billId, studentId: actor.userId, amount: new Prisma.Decimal(dto.amount), fineAtSubmission: new Prisma.Decimal(due.fine), reference: dto.reference.trim(), note: dto.note?.trim() || null },
+        data: { messId, billId, studentId: actor.userId, amount: new Prisma.Decimal(dto.amount), fineAtSubmission: new Prisma.Decimal(due.fine), reference: dto.reference.trim(), note: dto.note?.trim() || null, receiptPath, receiptMime: kind.mime, receiptName: safeDisplayName(file.originalname), receiptSize: file.buffer.length },
       });
       const managers = await tx.user.findMany({ where: { messId, role: UserRole.MESS_MANAGER, isActive: true }, select: { id: true } });
       if (managers.length) await tx.notification.createMany({ data: managers.map(manager => ({
@@ -62,20 +72,41 @@ bill.status !== BillStatus.PARTIALLY_PAID) throw new BadRequestException('Only i
         data: { paymentSubmissionId: submission.id, billId },
       })) });
       await tx.auditLog.create({ data: { messId, actorId: actor.userId, action: 'STUDENT_PAYMENT_SUBMITTED', entityType: 'StudentPaymentSubmission', entityId: submission.id, metadata: { billId, amount: dto.amount } } });
-      return submission;
+      const { receiptPath: _stored, ...safe } = submission;
+      return { ...safe, hasReceipt: true };
     });
+    } catch (error) {
+      await this.storage.remove(receiptPath);
+      throw error;
+    }
+  }
+  async getReceipt(actor: AuthUser, id: string) {
+    const sub = await this.prisma.studentPaymentSubmission.findUnique({ where: { id }, select: { messId: true, studentId: true, receiptPath: true, receiptMime: true, mess: { select: { hostelId: true } } } });
+    if (!sub || !sub.receiptPath) throw new NotFoundException('Receipt not found');
+    let allowed = false;
+    if (actor.role === UserRole.STUDENT) allowed = sub.studentId === actor.userId;
+    else if (actor.role === UserRole.MESS_MANAGER || actor.role === UserRole.STAFF) allowed = !!actor.messId && sub.messId === actor.messId;
+    else if (actor.role === UserRole.WARDEN && actor.hostelId && sub.mess.hostelId === actor.hostelId) {
+      allowed = !!(await this.prisma.user.findFirst({ where: { id: actor.userId, role: UserRole.WARDEN, isActive: true, hostelId: actor.hostelId }, select: { id: true } }));
+    }
+    if (!allowed) throw new NotFoundException('Receipt not found');
+    let data: Buffer;
+    try { data = await this.storage.read(sub.receiptPath); } catch { throw new NotFoundException('Receipt file is missing'); }
+    return { data, mime: sub.receiptMime ?? 'application/octet-stream' };
   }
   async listStudent(actor: AuthUser) {
     const messId = this.student(actor);
-    return this.prisma.studentPaymentSubmission.findMany({ where: { messId, studentId: actor.userId }, include: { bill: { select: { id: true, periodYear: true, periodMonth: true, totalAmount: true, status: true } } }, orderBy: { createdAt: 'desc' } });
+    const rows = await this.prisma.studentPaymentSubmission.findMany({ where: { messId, studentId: actor.userId }, include: { bill: { select: { id: true, periodYear: true, periodMonth: true, totalAmount: true, status: true } } }, orderBy: { createdAt: 'desc' } });
+    return rows.map(({ receiptPath, ...row }) => ({ ...row, hasReceipt: !!receiptPath }));
   }
   async listManager(actor: AuthUser) {
     const messId = this.manager(actor);
-    return this.prisma.studentPaymentSubmission.findMany({
+    const rows = await this.prisma.studentPaymentSubmission.findMany({
       where: { messId },
       include: { student: { select: { id: true, name: true, rollNumber: true, roomNumber: true } }, bill: { select: { id: true, periodYear: true, periodMonth: true, totalAmount: true, status: true } } },
       orderBy: [{ status: 'asc' }, { createdAt: 'desc' }],
     });
+    return rows.map(({ receiptPath, ...row }) => ({ ...row, hasReceipt: !!receiptPath }));
   }
   async review(actor: AuthUser, id: string, dto: ReviewStudentPaymentDto) {
     const messId = this.manager(actor);
