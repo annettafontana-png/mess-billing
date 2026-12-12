@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Badge, Notice, PageHead, StatusBadge } from '@/components/ui';
 import { money } from '@/lib/auth';
+import { BillLedger, DueNotice } from '@/components/BillView';
 import { paymentLinkFor, parseSlug } from '@/lib/pu';
 
 const API = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000/api';
@@ -28,6 +29,7 @@ export default function StudentPage() {
     const rs = await Promise.all(['me', 'meals', 'bills'].map(x => fetch(API + '/student-portal/' + x, { headers: headers() })));
     const ds = await Promise.all(rs.map(r => r.json()));
     if (rs.some(r => !r.ok)) throw new Error('Please sign in with your student account.');
+    if (ds[0]?.mustChangePassword) { window.location.replace('/student/password'); return; }
     setMe(ds[0]); setMeals(ds[1]); setBills(ds[2]);
     const dr = await fetch(API + '/disputes', { headers: headers() }); const dd = await dr.json();
     if (!dr.ok) throw new Error(dd.message || 'Could not load disputes');
@@ -110,7 +112,7 @@ export default function StudentPage() {
     <main className="container page">
       {error && !me && <Notice tone="bad">{error} <a href="/login">Sign in</a></Notice>}
       {me && <>
-        <PageHead eyebrow="Student" title={`Welcome, ${me.name}`} lede={<>{me.mess?.name} · Roll: {me.rollNumber || '—'} · Room: {me.roomNumber || '—'}</>} action={placeLabel ? <Badge tone="info">{placeLabel}</Badge> : undefined} />
+        <PageHead eyebrow="Student" title={`Welcome, ${me.name}`} lede={<>{me.mess?.name} · Roll: {me.rollNumber || '—'} · Room: {me.roomNumber || '—'}</>} action={<div className="row">{placeLabel && <Badge tone="info">{placeLabel}</Badge>}<a className="btn btn-ghost btn-sm" href="/student/password">Change password</a></div>} />
         <div className="tabs" role="tablist" aria-label="Student sections" style={{ marginBottom: 16 }}>
           {tabs.map(([id, label]) => <button key={id} role="tab" className="tab" aria-selected={tab === id} onClick={() => { setTab(id); setError(''); setMessage(''); }}>{label}</button>)}
         </div>
@@ -159,8 +161,8 @@ export default function StudentPage() {
           <section className="card card-rule stack-sm">
             <div className="card-head"><div><p className="eyebrow">Previous month</p><h2>{MONTHS[prev.getMonth()]} {prev.getFullYear()}</h2></div>{prevBill && <StatusBadge status={prevBill.status} />}</div>
             {prevBill ? <>
-              <div className="ledger">{prevBill.lines.map((l: any) => <div className="ledger-line" key={l.id}><span>{l.description}</span><span className="dots" /><span className="num">{money(l.amount)}</span></div>)}
-                <div className="ledger-line ledger-total"><span>Total payable</span><span className="dots" /><span className="num">{money(prevBill.totalAmount)}</span></div></div>
+              <BillLedger bill={prevBill} />
+              <DueNotice bill={prevBill} />
               {['ISSUED', 'PARTIALLY_PAID'].includes(prevBill.status) ? <div className="stack-sm">
                 <div className="row">
                   {payLink ? <a className="btn btn-primary" href={payLink} target="_blank" rel="noopener noreferrer">Pay via SBI Portal ↗</a> : <a className="btn btn-primary" href="/student/payments">See how to pay</a>}
@@ -171,8 +173,8 @@ export default function StudentPage() {
             </> : <p className="muted">No bill has been issued for {MONTHS[prev.getMonth()]} yet. Bills appear here once your contractor issues them.</p>}
           </section>
           {otherBills.length > 0 && <section className="card stack-sm"><h2>Other bills</h2>
-            {otherBills.map(b => <details key={b.id} className="card card-flat"><summary>{MONTHS[b.periodMonth - 1]} {b.periodYear} · <b className="num">{money(b.totalAmount)}</b> <StatusBadge status={b.status} /></summary>
-              <div className="ledger" style={{ marginTop: 10 }}>{b.lines.map((l: any) => <div className="ledger-line" key={l.id}><span>{l.description}</span><span className="dots" /><span className="num">{money(l.amount)}</span></div>)}</div></details>)}
+            {otherBills.map(b => <details key={b.id} className="card card-flat"><summary>{MONTHS[b.periodMonth - 1]} {b.periodYear} · <b className="num">{money(b.fine ? b.fine.amountDue : b.totalAmount)}</b> <StatusBadge status={b.status} /></summary>
+              <div style={{ marginTop: 10 }}><BillLedger bill={b} /></div><div style={{ marginTop: 10 }}><DueNotice bill={b} /></div></details>)}
           </section>}
           <p><a href="/student/payments">Payment instructions and submission history →</a></p>
         </div>}
