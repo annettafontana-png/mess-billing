@@ -6,7 +6,7 @@ import PuLogo from './PuLogo';
 import { Modal } from './ui';
 
 const ROLE_LABEL: Record<string, string> = {
-  MESS_MANAGER: 'Mess Contractor', STAFF: 'Mess Staff', STUDENT: 'Student', PLATFORM_ADMIN: 'Administrator',
+  MESS_MANAGER: 'Mess Contractor', STAFF: 'Mess Staff', STUDENT: 'Student', PLATFORM_ADMIN: 'Administrator', WARDEN: 'Warden',
 };
 
 function HostelMessBadge() {

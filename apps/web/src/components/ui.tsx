@@ -43,7 +43,7 @@ export function PageHead({ eyebrow, title, lede, action }: { eyebrow?: string; t
 }
 
 /** Accessible modal: Esc closes, focus moves into the dialog and returns to the trigger on close. */
-export function Modal({ open, title, onClose, children, footer }: { open: boolean; title: string; onClose: () => void; children: ReactNode; footer?: ReactNode }) {
+export function Modal({ open, title, onClose, children, footer, wide }: { open: boolean; title: string; onClose: () => void; children: ReactNode; footer?: ReactNode; wide?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
@@ -67,7 +67,7 @@ export function Modal({ open, title, onClose, children, footer }: { open: boolea
   if (!open) return null;
   return (
     <div className="modal-scrim" onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}>
-      <div className="modal" role="dialog" aria-modal="true" aria-label={title} tabIndex={-1} ref={ref}>
+      <div className={wide ? 'modal modal-wide' : 'modal'} role="dialog" aria-modal="true" aria-label={title} tabIndex={-1} ref={ref}>
         <h2 className="modal-title">{title}</h2>
         <div className="modal-body">{children}</div>
         {footer && <div className="modal-foot">{footer}</div>}
