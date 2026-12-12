@@ -2,6 +2,7 @@ import { Body, Controller, Get, Param, Post, Put, Req, UseGuards } from '@nestjs
 import { Request } from 'express';
 import { AuthService } from './auth.service';
 import { LoginDto } from './login.dto';
+import { ChangePasswordDto } from './change-password.dto';
 import { RegisterMessDto } from './register-mess.dto';
 import { UpdatePaymentSetupDto } from './update-payment-setup.dto';
 import { AuthUser } from './auth.types';
@@ -32,5 +33,11 @@ export class AuthController {
  @Post('login')
  login(@Body() dto: LoginDto) {
   return this.auth.login(dto);
+ }
+
+ @Post('change-password')
+ @UseGuards(JwtAuthGuard)
+ changePassword(@Body() dto: ChangePasswordDto, @Req() req: AuthenticatedRequest) {
+  return this.auth.changePassword(req.user, dto);
  }
 }

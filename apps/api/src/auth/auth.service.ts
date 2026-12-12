@@ -7,6 +7,8 @@ import { RegisterMessDto } from './register-mess.dto';
 import { UpdatePaymentSetupDto } from './update-payment-setup.dto';
 import { PrismaService } from '../prisma.service';
 import { LoginDto } from './login.dto';
+import { ChangePasswordDto } from './change-password.dto';
+import { normalizePhone } from './phone.util';
 @Injectable()
 export class AuthService {
  constructor(private prisma: PrismaService, private jwt: JwtService, private config: ConfigService) {}
@@ -72,8 +74,31 @@ export class AuthService {
   const mess = await this.prisma.mess.findFirst({ where: { slug: dto.messSlug, isActive: true }, select: { id: true } });
   if (!mess) throw new UnauthorizedException('Invalid login details');
   const user = await this.prisma.user.findFirst({ where: { messId: mess.id, isActive: true, OR: [{ email: dto.identifier.trim().toLowerCase() }, { rollNumber: dto.identifier.trim() }] } });
-  if (!user?.passwordHash || !(await compare(dto.password, user.passwordHash))) throw new UnauthorizedException('Invalid login details');
+  if (!user) throw new UnauthorizedException('Invalid login details');
+  // A student who has not set a password yet signs in with the phone number registered with the hostel.
+  let usingDefaultPassword = false;
+  if (user.passwordHash) {
+   if (!(await compare(dto.password, user.passwordHash))) throw new UnauthorizedException('Invalid login details');
+  } else if (user.role === 'STUDENT' && normalizePhone(user.phone) && dto.password === normalizePhone(user.phone)) {
+   usingDefaultPassword = true;
+  } else throw new UnauthorizedException('Invalid login details');
+  const mustChangePassword = usingDefaultPassword || user.mustChangePassword;
   const accessToken = await this.jwt.signAsync({ userId: user.id, messId: user.messId, role: user.role });
-  return { accessToken, tokenType: 'Bearer', expiresIn: this.config.get<string>('JWT_EXPIRES_IN', '12h'), user: { id: user.id, name: user.name, role: user.role, messId: user.messId } };
+  return { accessToken, tokenType: 'Bearer', expiresIn: this.config.get<string>('JWT_EXPIRES_IN', '12h'), user: { id: user.id, name: user.name, role: user.role, messId: user.messId, mustChangePassword } };
+ }
+
+ async changePassword(actor: { userId: string }, dto: ChangePasswordDto) {
+  const user = await this.prisma.user.findFirst({ where: { id: actor.userId, isActive: true } });
+  if (!user) throw new UnauthorizedException('Account not found');
+  const phone = normalizePhone(user.phone);
+  let currentOk = false;
+  if (user.passwordHash) currentOk = await compare(dto.currentPassword, user.passwordHash);
+  else if (user.role === 'STUDENT' && phone) currentOk = dto.currentPassword === phone;
+  if (!currentOk) throw new UnauthorizedException('Current password is incorrect');
+  if (dto.newPassword === dto.currentPassword) throw new BadRequestException('Choose a password different from the current one');
+  if (user.role === 'STUDENT' && phone && dto.newPassword === phone) throw new BadRequestException('Your phone number cannot be your password');
+  await this.prisma.user.update({ where: { id: user.id }, data: { passwordHash: await hash(dto.newPassword, 12), mustChangePassword: false } });
+  if (user.messId) await this.prisma.auditLog.create({ data: { messId: user.messId, actorId: user.id, action: 'PASSWORD_CHANGED', entityType: 'User', entityId: user.id } });
+  return { changed: true };
  }
 }

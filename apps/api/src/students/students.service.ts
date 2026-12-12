@@ -120,7 +120,7 @@ export class StudentsService {
     if (!actor.messId || actor.role !== 'MESS_MANAGER') throw new ForbiddenException('Only the mess manager can provision or reset student passwords');
     const student = await this.prisma.user.findFirst({ where: { id: studentId, messId: actor.messId, role: 'STUDENT', isActive: true }, select: { id: true, name: true } });
     if (!student) throw new BadRequestException('Student not found in this mess');
-    await this.prisma.user.update({ where: { id: studentId }, data: { passwordHash: await hash(temporaryPassword, 12) } });
+    await this.prisma.user.update({ where: { id: studentId }, data: { passwordHash: await hash(temporaryPassword, 12), mustChangePassword: true } });
     await this.prisma.auditLog.create({ data: { messId: actor.messId, actorId: actor.userId, action: 'STUDENT_CREDENTIALS_RESET', entityType: 'User', entityId: studentId } });
     return { studentId, name: student.name, credentialsUpdated: true };
   }
