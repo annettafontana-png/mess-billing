@@ -42,6 +42,16 @@ export default function AuthScreen({ initialMode }: { initialMode: Mode }) {
   async function login(e: FormEvent) {
     e.preventDefault(); setBusy(true); setError('');
     try {
+      if (role === 'WARDEN') {
+        // Wardens belong to a hostel (not to one mess), so they have their own login endpoint.
+        const hostelSlug = isCustom ? customSlug.trim().toLowerCase() : hostel.toLowerCase();
+        const wr = await fetch(`${API}/warden/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ hostelSlug, email: identifier.trim(), password }) });
+        const wd = await wr.json();
+        if (!wr.ok) throw new Error(errText(wd, 'Sign in failed'));
+        saveSession(wd.accessToken, 'WARDEN', wd.user?.name);
+        window.location.href = homeFor('WARDEN');
+        return;
+      }
       const response = await fetch(`${API}/auth/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ messSlug: slug, identifier, password }) });
       const data = await response.json();
       if (!response.ok) throw new Error(errText(data, 'Sign in failed'));
@@ -101,6 +111,25 @@ export default function AuthScreen({ initialMode }: { initialMode: Mode }) {
     </>
   );
 
+  const hostelOnly = (
+    <>
+      <div className="field">
+        <label htmlFor="auth-w-hostel">Hostel</label>
+        <select id="auth-w-hostel" value={hostel} onChange={e => setHostel(e.target.value)}>
+          <optgroup label="Boys hostels">{BOYS_HOSTELS.map(h => <option key={h} value={h}>{h}</option>)}</optgroup>
+          <optgroup label="Girls hostels">{GIRLS_HOSTELS.map(h => <option key={h} value={h}>{h}</option>)}</optgroup>
+          <optgroup label="Other"><option value={CUSTOM}>Other hostel…</option></optgroup>
+        </select>
+      </div>
+      {isCustom && (
+        <div className="field">
+          <label htmlFor="auth-w-slug">Hostel URL name</label>
+          <input id="auth-w-slug" required value={customSlug} onChange={e => setCustomSlug(e.target.value)} autoCapitalize="none" />
+        </div>
+      )}
+    </>
+  );
+
   const roleSelect = (
     <div className="field">
       <label htmlFor="auth-role">I am a</label>
@@ -139,14 +168,7 @@ export default function AuthScreen({ initialMode }: { initialMode: Mode }) {
             <h2>Sign in to your mess</h2>
           </div>
           {roleSelect}
-          {role === 'WARDEN' ? (
-            <>
-              <Notice tone="info">Warden accounts are not switched on for this server yet, so there is nothing to sign in to. Your hostel administration will be told when warden access opens. Until then, sign in as a Student or Mess Contractor.</Notice>
-              <button type="button" className="btn btn-primary" disabled>Sign in</button>
-            </>
-          ) : (
-            <>
-              {workspace}
+          {role === 'WARDEN' ? hostelOnly : workspace}
               <div className="field">
                 <label htmlFor="auth-id">{role === 'STUDENT' ? 'Roll number or email' : 'Email'}</label>
                 <input id="auth-id" required value={identifier} onChange={e => setIdentifier(e.target.value)} autoComplete="username" autoCapitalize="none" />
@@ -155,11 +177,10 @@ export default function AuthScreen({ initialMode }: { initialMode: Mode }) {
                 <label htmlFor="auth-pw">Password</label>
                 <input id="auth-pw" required type="password" value={password} onChange={e => setPassword(e.target.value)} autoComplete="current-password" />
                 {role === 'STUDENT' && <small>Your mess contractor sets your first password. Ask for it at the mess counter.</small>}
+                {role === 'WARDEN' && <small>Your hostel administration sets your warden password.</small>}
               </div>
               {error && <Notice tone="bad">{error}</Notice>}
               <button className="btn btn-primary btn-block" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button>
-            </>
-          )}
         </form>
       )}
 
@@ -175,9 +196,9 @@ export default function AuthScreen({ initialMode }: { initialMode: Mode }) {
               {role === 'STUDENT' ? (
                 <Notice tone="info">Student accounts are created by your mess contractor from the official hostel list, so there is nothing to fill in here. Ask the contractor of your mess for your roll-number login and a temporary password, then sign in.</Notice>
               ) : (
-                <Notice tone="info">Warden accounts are not switched on for this server yet. Your hostel administration will be told when warden access opens.</Notice>
+                <Notice tone="info">Warden accounts are created by the university hostel administration for each hostel, so there is nothing to fill in here. Ask them for your login, then sign in as Warden.</Notice>
               )}
-              <button type="button" className="btn btn-primary" onClick={() => { setRole('STUDENT'); switchMode('login'); }}>Go to sign in</button>
+              <button type="button" className="btn btn-primary" onClick={() => switchMode('login')}>Go to sign in</button>
             </>
           )}
           {role === 'CONTRACTOR' && (

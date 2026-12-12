@@ -45,7 +45,7 @@ function Landing() {
       <section className="grid" style={{ marginTop: 28 }}>
         <div className="card"><h3>Students</h3><p className="muted" style={{ marginTop: 6 }}>Daily attendance log, extras, monthly bill and payment, and a dispute form with a status tracker.</p></div>
         <div className="card"><h3>Mess contractors</h3><p className="muted" style={{ marginTop: 6 }}>Single and bulk marking with a confirmation step, price control, roster import, billing and stock.</p></div>
-        <div className="card"><h3>Wardens</h3><p className="muted" style={{ marginTop: 6 }}>Oversight of both messes in a hostel. Warden accounts are not switched on for this server yet.</p></div>
+        <div className="card"><h3>Wardens</h3><p className="muted" style={{ marginTop: 6 }}>Every bill from both messes of the hostel, late fines you can raise or reduce, and the receipts students upload.</p></div>
       </section>
     </main>
   );
@@ -123,6 +123,8 @@ export default function Home() {
     window.addEventListener('pu:session', read);
     return () => window.removeEventListener('pu:session', read);
   }, []);
-  if (!state.ready) return <main className="container page" aria-busy="true" />;
+  const isWarden = state.ready && !!state.token && state.role === 'WARDEN';
+  useEffect(() => { if (isWarden) window.location.replace('/warden'); }, [isWarden]);
+  if (!state.ready || isWarden) return <main className="container page" aria-busy="true" />;
   return state.token ? <Dashboard role={state.role} name={state.name} /> : <Landing />;
 }
